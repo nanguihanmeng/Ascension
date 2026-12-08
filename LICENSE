@@ -1,0 +1,33 @@
+《升格》非商业使用与贡献许可 / Ascension Noncommercial Use and Contribution License
+
+Copyright (c) 2026 南桂寒梦 and respective contributors.
+
+1. 适用范围 / Scope
+
+本许可仅适用于本仓库中许可方有权许可的《升格》原创代码、文档和资源。游戏本体、商标、原生资源、对原生资源的适配所涉及的第三方权利，以及另有许可的内容，继续受对应权利人的条款约束。
+
+This license covers only original Ascension code, documentation, and assets that their licensors have the right to license. Game content, trademarks, third-party rights in adapted assets, and separately licensed material remain subject to the applicable rights and terms.
+
+2. 获准使用 / Permissions
+
+在遵守本许可的前提下，许可方允许你为《饥荒联机版》的非商业游玩、研究与测试而下载、运行、复制及本地修改上述原创部分。你也可以按 GitHub 服务条款在 GitHub 查看和 fork 本仓库，用于审查、协作并向本项目提交补丁。须保留适用的版权、许可及署名通知。
+
+Subject to these terms, you may download, run, copy, and locally modify the covered material for noncommercial play, study, and testing in connection with Don't Starve Together. You may view and fork this repository on GitHub under GitHub's terms for review, collaboration, and contributing patches to this project. Preserve applicable copyright, license, and attribution notices.
+
+3. 商业使用及再分发 / Commercial use and redistribution
+
+本许可未授予商业使用、销售、付费分发、站外镜像、单独发布改版或上传至其他创意工坊条目的权利。这些使用须另获相关权利人的许可。所有未明示授予的权利均保留。适用法律允许的权利及 GitHub 服务条款授予的权利继续有效。
+
+This license grants no right to commercial use, sale, paid distribution, off-platform mirroring, standalone releases of modified versions, or uploads to other Workshop listings. These uses require separate permission from the relevant rights holders. All rights not expressly granted are reserved. Rights granted by applicable law and GitHub's terms remain in effect.
+
+4. 贡献 / Contributions
+
+贡献者提交补丁供本项目纳入时，确认自己有权提供该补丁，并按本许可授权本项目及其用户使用该贡献。贡献者同时允许项目维护者将贡献纳入《升格》，通过项目官方 GitHub 仓库及官方 Steam 创意工坊条目进行非商业发布。贡献者保留其所拥有的版权。
+
+By submitting a patch for inclusion, you represent that you have the right to submit it and agree to make your contribution available to the project and its users under this license. You also permit the maintainers to include it in Ascension and distribute it noncommercially through the project's official GitHub repository and Steam Workshop listing. Contributors retain their copyright.
+
+5. 保证与责任 / Warranty and liability
+
+在适用法律允许的最大范围内，材料按现状提供，不附带明示或默示保证，许可方和贡献者不对因使用材料产生的损失承担责任。
+
+To the maximum extent permitted by applicable law, the material is provided as is, without express or implied warranties. Licensors and contributors are not liable for losses arising from its use.
