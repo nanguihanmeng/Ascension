@@ -46,23 +46,11 @@ git switch -c fix/boss-issue upstream/develop
 - 改动 prefab 名称、动画名、配置键、存档字段、RPC 或公开事件前，列出已有使用方和旧档迁移方式。复用原生效果时优先引用安装版资源。新增自有动作以 **60 FPS** 为采样基准。迁移旧动作时核对播放时长、换图、脚点、命中和事件时点。
 - 新增或修改资源在 PR 中写明来源、调用位置、权限和体积变化。使用第三方素材前核对分发许可，保留署名与许可。正式资源只包含游戏所需交付件。 [项目许可](LICENSE)
 
-维护者按下列 StyLua 设置检查 Lua 文件。贡献者可将这段保存为本地配置，仅格式化需要修改的文件。
-
-```toml
-syntax = "Lua51"
-column_width = 120
-line_endings = "Unix"
-indent_type = "Spaces"
-indent_width = 4
-quote_style = "AutoPreferDouble"
-call_parentheses = "Always"
-collapse_simple_statement = "Never"
-```
-
-例如，把配置保存到仓库的上一级目录后，可以定点检查龙蝇普通组文件。
+已用 StyLua 2.6.0 验证。请从仓库根目录运行检查，StyLua 会读取根目录的共享配置。第一条检查整棵运行树，第二条是定点检查示例。格式化时只处理实际修改的文件。 [共享配置](stylua.toml)
 
 ```bash
-stylua --config-path ../ascension.stylua.toml --check ascension/scripts/ascension/bosses/dragonfly/normal.lua
+stylua --check ascension
+stylua --check ascension/scripts/ascension/bosses/dragonfly/normal.lua
 ```
 
 ## 5. 验证拟提交的版本
@@ -122,6 +110,6 @@ git diff --stat upstream/develop...HEAD
 
 ## 8. 公开仓库与工坊包的边界
 
-- 游戏运行文件位于 `ascension/`。根目录的 README、贡献指南和许可证供源码协作阅读。工坊包从运行目录按白名单导出。
+- 游戏运行文件位于 `ascension/`。根目录的 README、贡献指南、许可证和 StyLua 配置服务于源码协作。工坊包从运行目录按白名单导出。
 - 开发和测试工具、诊断入口、存档、测试夹具、原版脚本提取、源素材、内部设计与验证记录留在本地或经维护者认可的私有位置。公开 PR 可以附脱敏的复现步骤和必要证据。
 - 提交前检查所有拟推送的提交。私人路径、账号、凭据、日志、未经授权的素材和未公开的技能设计均须从公开提交及附件中排除。AI 辅助贡献采用相同的复现、审查和权利要求。
