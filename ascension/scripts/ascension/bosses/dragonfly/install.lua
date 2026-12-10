@@ -12,7 +12,6 @@ return function(api)
     local slice = require("ascension.bosses.dragonfly.flight")
     local ordinary = require("ascension.bosses.dragonfly.normal")
     local m7 = require("ascension.bosses.dragonfly.m7_fireflow")
-    GLOBAL.STRINGS.NAMES.ASC_DF_SEED = "Dragonfly Ember Seed"
     for _, state in ipairs(slice.states) do
         AddStategraphState("dragonfly", state)
     end

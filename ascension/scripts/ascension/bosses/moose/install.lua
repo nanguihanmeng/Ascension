@@ -10,8 +10,6 @@ return function(api)
     PrefabFiles = { "asc_moose_feather", "asc_moose_dust", "asc_moose_storm_fx" }
 
     local moose = require("ascension.bosses.moose.controller")
-    GLOBAL.STRINGS.NAMES.ASC_MOOSE_FEATHER = "Windbound Feather"
-    GLOBAL.STRINGS.NAMES.ASC_MOOSE_STORM_FEATHER = "Windbound Feather"
 
     for _, state in ipairs(moose.states) do
         AddStategraphState("moose", state)

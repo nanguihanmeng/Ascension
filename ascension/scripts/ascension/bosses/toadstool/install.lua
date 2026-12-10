@@ -8,10 +8,6 @@ return function(api)
     local AddPrefabPostInit = api.AddPrefabPostInit
     local Assets, PrefabFiles
     local G = GLOBAL
-    G.STRINGS.NAMES.ASC_TS_SAC = "Spore Sac"
-    G.STRINGS.CHARACTERS.GENERIC.DESCRIBE.ASC_TS_SAC = "It is swelling with spores."
-    G.STRINGS.NAMES.ASC_TS_WALL = "Spore Bulwark"
-    G.STRINGS.CHARACTERS.GENERIC.DESCRIBE.ASC_TS_WALL = "It guards one side."
     Assets = {
         Asset("ANIM", "anim/toadstool/asc_ts_c1.zip"),
         Asset("ANIM", "anim/toadstool/asc_ts_c2.zip"),

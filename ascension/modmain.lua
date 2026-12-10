@@ -639,8 +639,14 @@ do
     local cfg = config.from_values(config.read_values(GetModConfigData))
     local requested = config.apply_compatibility(cfg, ascension_runtime.compat.resolve(enabled_mod_names()))
     if requested.enabled and requested.boss_skills then
+        local locale = engine_global("LOC")
+        local localization = ascension_runtime.localization
+        local language = GLOBAL.TheNet:IsDedicated() and requested.language
+            or localization.client_lang(locale and locale.GetLocaleCode())
+        localization.register_prefab_text(GLOBAL.STRINGS, language)
         local boss_api = {
             GLOBAL = GLOBAL,
+            language = language,
             require = require,
             Asset = Asset,
             AddStategraphState = AddStategraphState,
