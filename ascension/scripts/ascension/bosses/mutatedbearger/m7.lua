@@ -129,12 +129,6 @@ local function projection(r, x, z)
     return dx * r.u + dz * r.v, -dx * r.v + dz * r.u
 end
 
-local function clearList(list)
-    for _, obj in ipairs(list) do
-        remove(obj)
-    end
-end
-
 local function blockSleep() end
 
 local function releaseProtection(inst, r)
@@ -217,26 +211,6 @@ local function dangerEnd(inst, r)
     end
 end
 
-local phaseCue = {
-    { 4.3, 2.4, 1, 0.56, 0.03 },
-    { 7.2, 2.45, 0.15, 1, 0.09 },
-    { 8.4, CORRIDOR, 0.90, 0.19, 1 },
-    { 12.0, CORRIDOR, 0.11, 0.95, 1 },
-}
-local function cue(inst, r, n)
-    clearList(r.cues)
-    r.cues = {}
-    local data = phaseCue[n]
-    for i = 0, 1 do
-        local x, z = point(r, data[1] + i * 2.0, data[2])
-        local ring = fx(r, "sign", x, z, r.yaw, 1.37, 0.04, 0)
-        ring.AnimState:SetMultColour(data[3], data[4], data[5], 1)
-        ring.AnimState:SetAddColour(data[3] * 0.32, data[4] * 0.32, data[5] * 0.32, 0)
-        r.cues[#r.cues + 1] = ring
-    end
-    trace(inst, r, "phase", { n = n })
-end
-
 local function breakBranch(inst, r, b, reason)
     if b.loss then
         return
@@ -244,10 +218,6 @@ local function breakBranch(inst, r, b, reason)
     b.loss = reason
     remove(b.front)
     remove(b.crest)
-    remove(b.warning)
-    if b.boundaries then
-        clearList(b.boundaries)
-    end
     remove(b.shell)
     trace(inst, r, "loss", { branch = b.id, reason = reason, expected_final_extra = b.id })
 end
@@ -378,30 +348,21 @@ local function warning(inst, r, b)
     if not b.reached or b.loss or not b.shell:IsValid() then
         return
     end
-    local ax, az = point(r, 2.35, b.side)
-    local bx, bz = point(r, b.limit, b.side)
-    b.warning = line(r, "hint", ax, az, bx, bz, 1.65)
-    b.boundaries = {}
-    for _, s in ipairs({ b.side - COLLAPSE_RADIUS, math.min(b.side + COLLAPSE_RADIUS, CORRIDOR - WIDTH) }) do
-        local x, z = point(r, 2.35, s)
-        local nx, nz = point(r, b.limit, s)
-        b.boundaries[#b.boundaries + 1] = line(r, "hint", x, z, nx, nz, 1.1)
-    end
+    b.collapseArmed = true
     b.shell.AnimState:SetAddColour(0.25, 0.60, 0.63, 0)
     trace(inst, r, "warn", { branch = b.id, x = b.tx, z = b.tz })
 end
 
 local function collapse(inst, r, b)
-    if not b.warning or b.loss then
+    if not b.collapseArmed or b.loss then
         return
     end
+    b.collapseArmed = nil
     if not b.shell:IsValid() or not ground(b.tx, b.tz) then
         breakBranch(inst, r, b, "shell_support_lost")
         return
     end
     b.collapsed = true
-    remove(b.warning)
-    clearList(b.boundaries)
     remove(b.shell)
     trace(inst, r, "collapse", { branch = b.id, x = b.tx, z = b.tz })
     inst.SoundEmitter:PlaySound("dontstarve_DLC001/common/iceboulder_smash")
@@ -429,56 +390,29 @@ end
 
 local STRATA = { -21.5, -16.4, -11.9, -7.4, -3.3, 0.7, 7.8, 11.9, 16.1, 21.1 }
 
-local function seam(r, f, s, nf, ns, width, red, green, blue)
-    local x, z = point(r, f, s)
-    local nx, nz = point(r, nf, ns)
-    local strip = line(r, "hint", x, z, nx, nz, 0)
-    local length = math.sqrt((nx - x) ^ 2 + (nz - z) ^ 2)
-    strip.Transform:SetScale(length * 0.28, 1, width)
-    strip.AnimState:SetMultColour(red, green, blue, 1)
-    strip.AnimState:SetAddColour(red * 0.55, green * 0.55, blue * 0.55, 0)
-    return strip
-end
-
-local function finalPreview(inst, r, rear, first)
-    remove(r.rear_line)
-    r.rear_line = seam(r, rear, CORRIDOR - WIDTH, rear, CORRIDOR + WIDTH, 1.27, 1, 0.63, 0.18)
+local function finalPreview(r, rear, first)
+    remove(r.rear_frost)
+    local x, z = point(r, rear, CORRIDOR)
+    if ground(x, z) then
+        r.rear_frost = fx(r, "frost", x, z, r.yaw, 1.25, 0, 0.6)
+        r.rear_frost.AnimState:SetMultColour(0.72, 0.43, 0.22, 0.75)
+    end
     if not first then
         return
     end
-    for _, s in ipairs({ CORRIDOR - WIDTH, CORRIDOR + WIDTH }) do
-        for f = 4.2, RADIUS - 0.1, 2.8 do
-            seam(r, f, s, f + 2.8, s, 0.76, 0.34, 1, 1)
-        end
-    end
-    for i = 0, 23 do
-        local a, b = i * math.pi / 12, (i + 1) * math.pi / 12
-        local f, s = RADIUS * math.cos(a), RADIUS * math.sin(a)
-        local nf, ns = RADIUS * math.cos(b), RADIUS * math.sin(b)
-        local x, z = point(r, f, s)
-        local nx, nz = point(r, nf, ns)
-        if
-            (f < 5.6 or nf < 5.6 or math.max(s, ns) < CORRIDOR - WIDTH or math.min(s, ns) > CORRIDOR + WIDTH)
-            and ground(x, z)
-            and ground(nx, nz)
-        then
-            local rim = seam(r, f, s, nf, ns, 1.03, 0.31, 0.63, 0.87)
-            rim.AnimState:SetMultColour(0.33, 0.58, 0.82, 0.74)
-        end
-    end
-    for i, s in ipairs(STRATA) do
-        local limit = math.sqrt(RADIUS * RADIUS - s * s) - 0.7
-        for f = -limit, limit - 2, 4.6 do
-            local x, z = point(r, f, s)
-            local nextSide = s + 0.58 * math.sin(f * 0.47 + i)
-            local nx, nz = point(r, math.min(f + 4.6, limit), nextSide)
-            if ground(x, z) and ground(nx, nz) then
-                local scar = line(r, "hint", x, z, nx, nz, 0.35)
-                scar.AnimState:SetMultColour(0.21, 0.44, 0.60, 0.84)
+    for _, side in ipairs({ CORRIDOR - WIDTH, CORRIDOR + WIDTH }) do
+        for forward = 4.2, RADIUS, 2.8 do
+            x, z = point(r, forward, side)
+            if ground(x, z) then
+                local frost = fx(r, "frost", x, z, r.yaw, 0.84, 0, 0.55)
+                frost.AnimState:SetMultColour(0.33, 0.78, 0.93, 0.82)
             end
         end
+    end
+    for i, side in ipairs(STRATA) do
         if i % 2 == 0 then
-            local x, z = point(r, limit * 0.5, s)
+            local limit = math.sqrt(RADIUS * RADIUS - side * side) - 0.7
+            x, z = point(r, limit * 0.5, side)
             if ground(x, z) then
                 local plate = fx(r, "frost", x, z, r.yaw, 2.10, 0, 0.15)
                 plate.AnimState:SetMultColour(0.35, 0.62, 0.82, 0.61)
@@ -643,7 +577,6 @@ function M.TryStart(inst, target)
         v = -math.sin(yaw * DEGREES),
         fx = {},
         hits = {},
-        cues = {},
         phase = 1,
     }
     local foot = math.min(1.82, distance - 2.12)
@@ -704,7 +637,7 @@ M.states = {
                     breakBranch(inst, r, b, "terminal_ground")
                 end
             end
-            cue(inst, r, 1)
+            trace(inst, r, "phase", { n = 1 })
             inst.sg:SetTimeout(12.1)
         end,
         timeline = {
@@ -716,7 +649,7 @@ M.states = {
             end),
             at(42, function(i, r)
                 r.phase = 2
-                cue(i, r, 2)
+                trace(i, r, "phase", { n = 2 })
                 i.AnimState:PlayAnimation("to_bi")
                 i:SetStandState("bi")
             end),
@@ -736,7 +669,7 @@ M.states = {
             end),
             at(149, function(i, r)
                 r.phase = 3
-                cue(i, r, 3)
+                trace(i, r, "phase", { n = 3 })
                 i.Transform:SetRotation(r.yaw + 32)
                 i.AnimState:PlayAnimation("standing_idle", true)
                 warning(i, r, r.branches[1])
@@ -752,10 +685,10 @@ M.states = {
             end),
             at(209, function(i, r)
                 r.phase = 4
-                cue(i, r, 4)
+                trace(i, r, "phase", { n = 4 })
                 i.Transform:SetRotation(r.yaw)
                 i.AnimState:PlayAnimation("to_bi")
-                finalPreview(i, r, PULSES[1][2], true)
+                finalPreview(r, PULSES[1][2], true)
             end),
             at(224, function(i)
                 i.AnimState:PlayAnimation("ground_pound")
@@ -766,7 +699,7 @@ M.states = {
                 i:SetStandState("quad")
             end),
             at(260, function(i, r)
-                finalPreview(i, r, PULSES[2][2], false)
+                finalPreview(r, PULSES[2][2], false)
                 i:SetStandState("bi")
                 i.Transform:SetRotation(r.yaw + 33)
                 i.AnimState:SetDeltaTimeMultiplier(1.12)
@@ -783,7 +716,7 @@ M.states = {
                 i.AnimState:PlayAnimation("butt_pre_L")
             end),
             at(293, function(i, r)
-                finalPreview(i, r, PULSES[3][2], false)
+                finalPreview(r, PULSES[3][2], false)
             end),
             at(303, function(i)
                 i.AnimState:SetDeltaTimeMultiplier(1)

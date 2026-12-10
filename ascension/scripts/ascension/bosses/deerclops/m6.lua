@@ -33,15 +33,6 @@ function M.eligible(c, o, t)
     local d = math.sqrt(dx * dx + dz * dz)
     return not c.m6 and c.last_chain ~= "C4" and d >= 6.7 and d <= 10.5
 end
-local function ground(c, g, release)
-    local v = G.SpawnPrefab(release and "asc_deer_m6_release" or "asc_deer_m6_warning")
-    v.Transform:SetPosition(g.x, 0, g.z)
-    v.Transform:SetRotation(-math.atan2(g.dz, g.dx) * 180 / math.pi)
-    if not release then
-        c.m6.visuals[#c.m6.visuals + 1] = v
-    end
-    return v
-end
 function M.clear(c)
     local s = c.m6
     if not s then
@@ -53,7 +44,6 @@ function M.clear(c)
             v:Remove()
         end
     end
-    P.clear(s.visuals)
     c.m6 = nil
     c:Trace("m6-production-clean", { seq = s.seq, remaining = 0 })
 end
@@ -84,7 +74,6 @@ function M.start(c)
         origin = c.origin,
         aim = { dx = c.logic.aim.dx, dz = c.logic.aim.dz },
         nodes = {},
-        visuals = {},
         broken = {},
         hit = {},
         released = {},
@@ -98,7 +87,7 @@ function M.start(c)
     c:Trace("m6-commit", { chain = "C4", origin = c.origin, aim = c.m6.aim, target = c.target.GUID, seq = c.logic.seq })
     P.go(c, "m6")
 end
-function M.preview(c)
+local function validate_ground(c)
     for _, side in ipairs({ -1, 1 }) do
         for i = 1, 2 do
             local g = M.geometry(c.m6.origin, c.m6.aim, side, i)
@@ -111,7 +100,6 @@ function M.preview(c)
                     return
                 end
             end
-            ground(c, g, false)
         end
     end
     c:Trace("m6-preview", { length = 4, halfwidth = 0.48, pulses = { 1.5, 1.9 }, weakpoint_at = 0.6, edge_at = 2.6 })
@@ -165,7 +153,6 @@ function M.pulse(c, segment)
     for _, side in ipairs({ -1, 1 }) do
         if not s.broken[side] and alive(s.nodes[side]) then
             local g = M.geometry(s.origin, s.aim, side, segment)
-            ground(c, g, true)
             -- Passive authored ice objects are the actual developing blast.
             for i = 0, 4 do
                 local v = G.SpawnPrefab("asc_deer_m6_ice")
@@ -250,7 +237,7 @@ function M.install(e)
                     "animation",
                     { clip = "asc_deer_m6", length = inst.AnimState:GetCurrentAnimationLength() }
                 )
-                M.preview(c(inst))
+                validate_ground(c(inst))
             end,
             timeline = {
                 e.TimeEvent(0.6, function(inst)

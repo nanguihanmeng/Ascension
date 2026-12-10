@@ -39,18 +39,6 @@ function C:ClearGround()
         self:Clear(v)
     end
     self.clods = {}
-    self:Clear(self.warning)
-    self.warning = nil
-end
-function C:Warn(x, z, rot, lane)
-    self:Clear(self.warning)
-    local v = G.SpawnPrefab("asc_bearger_warning")
-    v.Transform:SetPosition(x, 0, z)
-    v.Transform:SetRotation(rot)
-    if lane then
-        v.AnimState:PlayAnimation("asc_bearger_ground_lane", true)
-    end
-    self.warning = v
 end
 function C:Damage(v, amount, skill)
     if not alive(v) or not self.inst.components.combat:CanTarget(v) then
@@ -99,7 +87,6 @@ function C:Try(target)
     i:SetStandState("bi")
     i:ForceFacePoint(tx, 0, tz)
     self.rot = i.Transform:GetRotation()
-    self:Warn(x, z, self.rot, false)
     self:Trace("begin", { target = target.GUID, initial_distance = math.sqrt(d), natural = "native-doattack" })
     i.sg:GoToState("asc_bearger_slam")
     return true
@@ -111,7 +98,6 @@ function C:Lock()
     local x, z = pos(self.target)
     self.inst:ForceFacePoint(x, 0, z)
     self.rot = self.inst.Transform:GetRotation()
-    self:Warn(self.origin.x, self.origin.z, self.rot, false)
     self:Trace("M1-lock", { rotation = self.rot, target = self.target.GUID })
 end
 function C:Slam()
@@ -121,8 +107,6 @@ function C:Slam()
     if not alive(self.target) then
         return self:Recover("target-invalid-before-M1-release")
     end
-    self:Clear(self.warning)
-    self.warning = nil
     local x, z = self.origin.x, self.origin.z
     local r = self.rot * G.DEGREES
     local dx, dz = math.cos(r), -math.sin(r)
@@ -196,7 +180,6 @@ function C:Connect()
     self.phase = "M2"
     local rot = -math.atan2(dz, dx) / G.DEGREES
     self.inst.Transform:SetRotation(rot)
-    self:Warn(x, z, rot, true)
     self:Trace(
         "E01",
         { resource = chosen.GUID, target = t.GUID, aim = self.aim, locked_target_x = tx, locked_target_z = tz }
@@ -219,8 +202,6 @@ function C:Throw()
     local seq = self.seq
     self:Clear(self.selected)
     self.selected = nil
-    self:Clear(self.warning)
-    self.warning = nil
     local v = G.SpawnPrefab("asc_bearger_roll")
     v.Transform:SetPosition(a.x, 0, a.z)
     v.Transform:SetRotation(-math.atan2(a.dz, a.dx) / G.DEGREES)

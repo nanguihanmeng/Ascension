@@ -77,8 +77,7 @@ local function leech()
     return inst
 end
 
-return effect("shadow", "reticuleaoe", "idle_small", 0.72, true, { 1, 0.46, 0.32, 0.88 }),
-    effect("track", "reticuleline2", "idle", 0.78, true, { 1, 0.63, 0.38, 0.87 }),
+return effect("shadow", "warning_shadow", "idle", 0.72, true, { 0.50, 0.40, 0.37, 0.80 }),
     effect("dirt", "shovel_dirt", "anim", 0.49, false, { 0.94, 0.72, 0.51, 0.96 }),
     effect("dust", "cavein_dust_fx", "dust_low", 0.84, false, { 0.76, 0.54, 0.41, 0.78 }),
     effect("impact", "bearger_ring_fx", "idle", 0.56, true, { 0.96, 0.66, 0.46, 0.73 }),
@@ -87,6 +86,5 @@ return effect("shadow", "reticuleaoe", "idle_small", 0.72, true, { 1, 0.46, 0.32
     effect("swipe_a", "daywalker_swipe_fx", "asc_dw_sweep_a", 0.19, true, { 1, 0.28, 0.2, 0.8 }),
     effect("swipe_b", "daywalker_swipe_fx", "asc_dw_sweep_b", 0.19, true, { 1, 0.39, 0.24, 0.78 }),
     effect("spark", "hits_sparks", "hit_3", 0.37, false, { 1, 0.27, 0.22, 0.91 }, "lavaarena_hit_sparks_fx"),
-    effect("leech_mark", "reticuleaoe", "idle_small", 3.13, true, { 0.68, 0.32, 0.69, 0.84 }),
-    effect("stomp_fan", "reticulearc", "idle", 0.81, true, { 1, 0.48, 0.25, 0.86 }),
+    effect("leech_mark", "warning_shadow", "idle", 3.13, true, { 0.62, 0.36, 0.64, 0.84 }),
     Prefab("asc_dw_leech", leech, { Asset("ANIM", "anim/shadow_leech.zip") })

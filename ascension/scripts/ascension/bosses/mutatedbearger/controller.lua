@@ -94,7 +94,6 @@ function M.Clear(inst)
     end
     clearGuard(inst, r)
     restoreCollision(inst, r)
-    clearFX(r.marks)
     clearFX(r.effects)
     trace(inst, r, "finish", {
         reason = r.finish_reason or "native_interrupt",
@@ -123,7 +122,6 @@ local function recover(inst, r, reason)
     if r ~= inst._asc_mbearger then
         return
     end
-    clearFX(r.marks)
     if r.wave then
         clearFX(r.wave.heads)
     end
@@ -227,8 +225,6 @@ local function clawImpact(inst, r)
         return
     end
     stop(inst)
-    clearFX(r.marks)
-    r.marks = {}
     local ix, _, iz = inst.Transform:GetWorldPosition()
     local sx, sz = sidePoint(r, ix, iz, 4.35, 2.13)
     local hasGround = ground(sx, sz)
@@ -465,13 +461,6 @@ local function pullUpdate(inst)
     end
 end
 
-local function groundLine(list, x, z, nx, nz, strength)
-    local dx, dz = nx - x, nz - z
-    local yaw = math.atan2(-dz, dx) / DEGREES
-    local line = fx(list, "track", x, z, yaw, 1, 0, strength)
-    line.Transform:SetScale(0.25 * math.sqrt(dx * dx + dz * dz), 0.85, 0.85)
-end
-
 local function ring(r, x, z, radius, count, strength)
     for i = 1, count do
         local a = i * 2 * math.pi / count
@@ -497,8 +486,6 @@ local function pulse(inst, r, layer)
     local x, y, z = inst.Transform:GetWorldPosition()
     if layer == 1 then
         stop(inst)
-        clearFX(r.marks)
-        r.marks = {}
         local err = math.sqrt((x - j.ex) ^ 2 + (z - j.ez) ^ 2)
         trace(inst, r, "land", { x = x, z = z, error = err, height = j.height })
         if err > 0.43 or y > 0.40 or not ground(x, z) then
@@ -565,17 +552,6 @@ local function beginFace(inst, r, shield)
     end
     inst.AnimState:PlayAnimation(shield and "butt_pre_R" or "atk2")
     inst.AnimState:SetDeltaTimeMultiplier(shield and 1.15 or 1.06)
-    local radius = shield and 3.35 or 5.15
-    for i = -1, 1, 2 do
-        local a = (yaw + i * FACE_HALF) * DEGREES
-        local dx, dz = math.cos(a), -math.sin(a)
-        for _, d in ipairs({ 1.4, radius - 0.5 }) do
-            local px, pz = x + dx * d, z + dz * d
-            if ground(px, pz) then
-                fx(r.marks, "mark", px, pz, yaw, 0.44, 0, 1.35)
-            end
-        end
-    end
     r.guard.AnimState:SetAddColour(0.17, 0.52, 0.58, 0)
     inst.SoundEmitter:PlaySound("rifts3/mutated_bearger/mutate_pre_tone_f0")
     if not shield then
@@ -614,7 +590,6 @@ local function releaseFace(inst, r, shield)
         return
     end
     f.released = true
-    clearFX(r.marks)
     if shield then
         local combat = inst.components.combat
         r.new_guard_list = combat.conditionexternaldamagetakenmultipliers == nil
@@ -650,7 +625,6 @@ local function brake(inst, r, reason)
     stop(inst)
     restoreCollision(inst, r)
     r.dash.moving, r.dash.finish = false, reason
-    clearFX(r.marks)
     inst.AnimState:SetDeltaTimeMultiplier(1)
     inst.AnimState:PlayAnimation("butt_pst")
     inst.sg:SetTimeout(21 * FRAMES)
@@ -754,7 +728,6 @@ function M.TryStart(inst, target)
         yaw = yaw,
         u = math.cos(yaw * DEGREES),
         v = -math.sin(yaw * DEGREES),
-        marks = {},
         effects = {},
         hits = {
             M1 = { count = 0 },
@@ -809,12 +782,6 @@ M.states = {
             inst.Transform:SetRotation(r.yaw)
             inst.AnimState:PlayAnimation("atk1")
             inst.sg:SetTimeout(41 * FRAMES)
-            for i = 1, 4 do
-                local x, z = worldPoint(inst, r, 1.95 + 0.72 * i, 0.45 + 0.36 * i)
-                if ground(x, z) then
-                    fx(r.marks, "mark", x, z, r.yaw, 0.43, 0, 0.77)
-                end
-            end
         end,
         timeline = {
             TimeEvent(4 * FRAMES, function(inst)
@@ -956,13 +923,6 @@ M.states = {
             inst.AnimState:PlayAnimation("ground_pound")
             inst.sg:SetTimeout(47 * FRAMES)
             local j = r.jump
-            fx(r.marks, "mark", j.ex, j.ez, r.yaw, 0.78, 0, 1.3)
-            for side = -1, 1, 2 do
-                local px, pz = sidePoint(r, j.ex, j.ez, 0, 1.6 * side)
-                if ground(px, pz) then
-                    fx(r.marks, "mark", px, pz, r.yaw, 0.46, 0, 0.88)
-                end
-            end
             trace(inst, r, "land_lock", { x = j.ex, z = j.ez })
         end,
         onupdate = function(inst)
@@ -1038,13 +998,6 @@ M.states = {
             inst.AnimState:SetDeltaTimeMultiplier(1.36)
             inst.SoundEmitter:PlaySound(inst.sounds.attack)
             r.dash.preview = true
-            for side = -1, 1, 2 do
-                local sx, sz = sidePoint(r, x, z, 1, 1.2 * side)
-                local tx, tz = sidePoint(r, x, z, CHARGE_DISTANCE + 1, 1.2 * side)
-                if ground(sx, sz) and ground(tx, tz) then
-                    groundLine(r.marks, sx, sz, tx, tz, 1.43)
-                end
-            end
             trace(inst, r, "charge_lock", { edge = "E03", x = x, z = z, ex = ex, ez = ez, ridge = r.ridge.GUID })
         end,
         onupdate = function(inst)

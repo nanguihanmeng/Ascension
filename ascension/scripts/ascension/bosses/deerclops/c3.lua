@@ -88,7 +88,6 @@ function M.start(c, o, a, side)
         travel = d,
         endpoint = { x = o.x + d.dx * 2.4, z = o.z + d.dz * 2.4 },
         hit = {},
-        resources = {},
     }
     c.logic.state = "c3"
     c.last_chain = "C3"
@@ -98,32 +97,14 @@ function M.start(c, o, a, side)
         "c3-commit",
         { chain = "C3", side = side, origin = o, endpoint = c.c3.endpoint, aim = a, seq = c.logic.seq }
     )
-    M.warn(c, false)
     P.go(c, "step")
 end
 function M.clear(c)
     if c.c3 then
-        P.clear(c.c3.resources)
-        c.c3.resources = {}
         P.stop(c.inst)
         c:Trace("c3-production-clean", { seq = c.c3.seq, remaining = 0 })
         c.c3 = nil
     end
-end
-function M.warn(c, m5)
-    local s = c.c3
-    if not s then
-        return
-    end
-    P.clear(s.resources)
-    s.resources = {}
-    local g = M.geometry(m5 and pos(c.inst) or s.endpoint, s.aim, s.side, m5)
-    local e = G.SpawnPrefab("asc_deer_c3_warning")
-    e.Transform:SetPosition(g.x, 0, g.z)
-    e.Transform:SetRotation(-math.atan2(g.dz, g.dx) * 180 / math.pi)
-    e.AnimState:PlayAnimation("asc_deer_c3_ground_" .. g.c3, true)
-    s.resources[1] = e
-    c:Trace("c3-warning", { skill = m5 and "M5" or "M4", geometry = g })
 end
 function M.valid(c)
     if not c.c3 or c.c3.seq ~= c.logic.seq then
@@ -190,10 +171,6 @@ function M.strike(c, m5)
     end
     s.hit[key] = true
     local g = M.geometry(pos(c.inst), s.aim, s.side, m5)
-    local e = G.SpawnPrefab("asc_deer_c3_release")
-    e.Transform:SetPosition(g.x, 0, g.z)
-    e.Transform:SetRotation(-math.atan2(g.dz, g.dx) * 180 / math.pi)
-    e.AnimState:PlayAnimation("asc_deer_c3_ground_" .. g.c3, true)
     -- Dedicated FX objects inherit only the vanilla bank/build, no gameplay.
     for i = 0, 6 do
         local r = (i / 6 * 2 - 1) * g.halfangle * math.pi / 180
@@ -202,8 +179,6 @@ function M.strike(c, m5)
         fx.Transform:SetPosition(g.x + d.dx * 2.8, 0, g.z + d.dz * 2.8)
         fx.Transform:SetScale(m5 and 0.65 or 0.8, m5 and 0.65 or 0.8, m5 and 0.65 or 0.8)
     end
-    P.clear(s.resources)
-    s.resources = {}
     c:Trace("c3-release", { skill = key, seq = s.seq, geometry = g })
     for _, t in ipairs(G.TheSim:FindEntities(g.x, 0, g.z, 4, { "player" }, { "INLIMBO", "playerghost" })) do
         local q = pos(t)
@@ -255,7 +230,6 @@ function M.edge(c)
         geometry = g,
     })
     if s.accepted then
-        M.warn(c, true)
         P.go(c, "elbow")
     else
         M.recover(c)

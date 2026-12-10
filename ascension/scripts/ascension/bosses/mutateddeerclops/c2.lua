@@ -262,14 +262,16 @@ local function target_point(c)
     return { x = x, z = z }
 end
 
-local function track_warning(c)
+local function track_target(c)
     local p = c.c2
     local pos, reason = target_point(c)
-    if not pos or not valid(p.warning) then
-        M.Cancel(c, reason or "M5-warning-lost", 3.8)
+    if not pos then
+        M.Cancel(c, reason, 3.8)
         return false
     end
-    p.warning.Transform:SetPosition(pos.x, 0, pos.z)
+    if valid(p.warning) then
+        p.warning.Transform:SetPosition(pos.x, 0, pos.z)
+    end
     if not p.follow_at or G.GetTime() - p.follow_at >= 0.2 then
         p.follow_at = G.GetTime()
         c:Trace("M5-foot-follow", {
@@ -284,7 +286,7 @@ local function track_warning(c)
     return true
 end
 
-local function begin_warning(c)
+local function begin_fire(c)
     local p = c.c2
     -- The natural doattack target identity is locked for this cast. Follow its
     -- feet only until eruption; death/disconnection never selects another one.
@@ -297,12 +299,7 @@ local function begin_warning(c)
     end
     c:ClearHints()
     p.warning = c:Own(G.SpawnPrefab("asc_md_firewarning"), "hint")
-    if not p.warning then
-        M.Cancel(c, "M5-warning-spawn-failure", 3.8)
-        return false
-    end
-    p.warning.Transform:SetPosition(pos.x, 0, pos.z)
-    return track_warning(c)
+    return track_target(c)
 end
 
 local function flame(c)
@@ -321,16 +318,20 @@ local function flame(c)
     end
     entity.Transform:SetPosition(x, 0, z)
     p.emitted = 1
-    p.warning.Transform:SetPosition(x, 0, z)
-    p.warning.AnimState:SetMultColour(1, 1, 1, 0.8)
-    for _, entry in ipairs(c.objects) do
-        if entry.entity == p.warning then
-            entry.kind = "firemark"
+    local marker = valid(p.warning) and p.warning or nil
+    if marker then
+        marker.Transform:SetPosition(x, 0, z)
+        marker.AnimState:SetMultColour(1, 1, 1, 0.8)
+        for _, entry in ipairs(c.objects) do
+            if entry.entity == marker then
+                entry.kind = "firemark"
+                break
+            end
         end
     end
     c.edge_hazards[#c.edge_hazards + 1] = {
         entity = entity,
-        marker = p.warning,
+        marker = marker,
         cast = c.cast,
         born = G.GetTime(),
         damage_at = G.GetTime() + 0.4,
@@ -414,7 +415,7 @@ function M.Update(c, dt)
     if not c:ColumnValid(p.column, false) then
         return M.SourceBroken(c)
     end
-    if (c.phase == "M5-windup" or c.phase == "M5-cast") and p.emitted == 0 and not track_warning(c) then
+    if (c.phase == "M5-windup" or c.phase == "M5-cast") and p.emitted == 0 and not track_target(c) then
         return
     end
     local cx, cz = point(p.column)
@@ -517,7 +518,7 @@ function M.Update(c, dt)
             side = p.side,
             physical_result = true,
         })
-        if not begin_warning(c) then
+        if not begin_fire(c) then
             return
         end
         c:Phase("M5-windup", "asc_md_edge_windup")

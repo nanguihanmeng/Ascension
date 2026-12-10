@@ -1,6 +1,5 @@
 -- M2-only art. The controller owns all damage and the finite polar sweep.
 local assets = {
-    Asset("ANIM", "anim/minotaur/asc_mino_g2_sweep_ground.zip"),
     Asset("ANIM", "anim/ground_chunks_breaking.zip"),
     Asset("ANIM", "anim/rock_flintless.zip"),
     Asset("ANIM", "anim/minotaur/asc_mino_g2_wave.zip"),
