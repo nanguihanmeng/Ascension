@@ -630,7 +630,7 @@ function Runtime:announce(info)
     elseif info.kind == "start" then
         msg = localization.event_start(lang, info.event_type)
     elseif info.kind == "end" then
-        msg = localization.event_cancel(lang, info.event_type, info.reason or "done")
+        msg = localization.event_end(lang, info.event_type, info.reason)
     else
         return
     end

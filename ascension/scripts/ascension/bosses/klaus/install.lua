@@ -26,8 +26,6 @@ return function(api)
         Asset("ANIM", "anim/deer_ice_flakes.zip"),
     }
     PrefabFiles = { "asc_kl_resources" }
-    G.STRINGS.NAMES.ASC_KL_ANCHOR = "Chain Anchor"
-    G.STRINGS.CHARACTERS.GENERIC.DESCRIBE.ASC_KL_ANCHOR = "Break the lock to stop the remaining flames."
     local controller = require("ascension.bosses.klaus.controller")
     local ordinary = require("ascension.bosses.klaus.ordinary")
     local deer_cast = require("ascension.bosses.klaus.deer_cast")

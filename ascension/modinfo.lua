@@ -21,7 +21,7 @@ end
 
 name = "Ascension / 升格"
 description =
-    "Long-term survival scaling plus genuinely new, fair boss mechanics for a persistent multiplayer world. 巨人之怒x全面加强完全重制版，兼容最新的饥荒版本，BOSS机制技能完全重制，你的世界的对手会随着时间的流逝变得越来越强，准备好迎接硬核级别的难度了吗。"
+    "A tougher world as the days pass, with reworked boss fights for long-running Don't Starve Together worlds. 巨人之怒x全面加强完全重制版，兼容最新的饥荒版本，BOSS机制技能完全重制，你的世界的对手会随着时间的流逝变得越来越强，准备好迎接硬核级别的难度了吗。"
 author = "南桂寒梦"
 version = "v1.0.0"
 
@@ -74,19 +74,19 @@ configuration_options = {
     ),
     toggle(
         "boss_skills",
-        "Boss new skills / 首领新技能",
-        "Enables boss combos and M7. Turning it off keeps stat growth. 控制首领原创新技能，关闭后数值成长仍然生效。"
+        "New boss skills / 首领新技能",
+        "Enables new boss attacks. Turn this off to keep vanilla attacks and boss stat growth. 控制首领原创新技能，关闭后数值成长仍然生效。"
     ),
     toggle(
         "bonus_rewards",
         "Bonus boss rewards / 额外奖励",
-        "On by default. Gem chance: Light 10%, Standard 25%, Challenge 100%. Challenge also rolls 20% for eligible original loot to double and 5% for an iridescent gem. 默认开启。轻量/标准/挑战有10%/25%/100%概率追加一枚橙、绿或黄宝石。挑战档另有20%概率翻倍掉落，5%掉落彩虹宝石。"
+        "On by default. Gem chance: Light 10%, Standard 25%, Challenge 100%. Challenge also rolls a 20% chance to double eligible vanilla loot and a 5% chance to drop an Iridescent Gem. 默认开启。轻量/标准/挑战有10%/25%/100%概率追加一枚橙、绿或黄宝石。挑战档另有20%概率翻倍掉落，5%掉落彩虹宝石。"
     ),
 
     {
         name = "language",
-        label = "Language / 语言",
-        hover = "Server announcements use this language. 服务器公告使用该语言。",
+        label = "Announcement language / 公告语言",
+        hover = "Sets the language of server announcements. Boss dialogue and object names follow each player's game language. 设置服务器公告语言，首领台词和物件名称随玩家的游戏语言。",
         options = {
             { description = "中文", data = "zh" },
             { description = "English", data = "en" },
