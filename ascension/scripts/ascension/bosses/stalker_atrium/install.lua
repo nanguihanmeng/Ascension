@@ -32,6 +32,8 @@ return function(api)
                 flag:set(echoes.CanPlayerDamage(player))
             end
             player:ListenForEvent("sanitydelta", sync)
+            player:ListenForEvent("equip", sync)
+            player:ListenForEvent("unequip", sync)
             player:DoTaskInTime(0, sync)
         end
     end)
