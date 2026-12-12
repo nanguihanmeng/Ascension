@@ -19,11 +19,12 @@ local function toggle(name, label, hover)
     }
 end
 
-name = "Ascension / 升格"
-description =
-    "A tougher world as the days pass, with reworked boss fights for long-running Don't Starve Together worlds. 巨人之怒x全面加强完全重制版，兼容最新的饥荒版本，BOSS机制技能完全重制，你的世界的对手会随着时间的流逝变得越来越强，准备好迎接硬核级别的难度了吗。"
+name = "[DST]Ascension升格"
+version = "v1.0.2"
+description = version
+    .. "\n"
+    .. "A tougher world as the days pass, with reworked boss fights for long-running Don't Starve Together worlds. 巨人之怒x全面加强完全重制版，兼容最新的饥荒版本，BOSS机制技能完全重制，你的世界的对手会随着时间的流逝变得越来越强，准备好迎接硬核级别的难度了吗。"
 author = "南桂寒梦"
-version = "v1.0.0"
 
 api_version = 10
 
@@ -38,8 +39,8 @@ server_only_mod = false
 
 priority = -1000
 
-icon_atlas = nil
-icon = nil
+icon_atlas = "modicon.xml"
+icon = "modicon.tex"
 
 server_filter_tags = { "ascension", "boss", "progression" }
 
