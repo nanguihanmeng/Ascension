@@ -5,7 +5,7 @@ local assets = {
     Asset("ANIM", "anim/deerclops_mutated.zip"),
     Asset("ANIM", "anim/coldfire_fire.zip"),
     Asset("ANIM", "anim/mutateddeerclops/asc_md_firecolumn.zip"),
-    Asset("ANIM", "anim/reticuleaoe.zip"),
+    Asset("ANIM", "anim/ice_puddle.zip"),
     Asset("ANIM", "anim/lunar_rift_crystals.zip"),
 }
 local function base(animation, clickable)
@@ -243,15 +243,14 @@ local function firewarning()
     inst:AddTag("FX")
     inst:AddTag("NOCLICK")
     inst:AddTag("asc_md_owned")
-    -- Only current native target-ring art. No reticule input/component logic.
-    inst.AnimState:SetBank("reticuleaoe")
-    inst.AnimState:SetBuild("reticuleaoe")
-    inst.AnimState:PlayAnimation("idle_target_1", true)
+    inst.AnimState:SetBank("ice_puddle")
+    inst.AnimState:SetBuild("ice_puddle")
+    inst.AnimState:PlayAnimation("ice_puddle", true)
     inst.AnimState:SetOrientation(ANIM_ORIENTATION.OnGroundFixed)
     inst.AnimState:SetLayer(LAYER_WORLD_BACKGROUND)
     inst.AnimState:SetSortOrder(3)
     inst.AnimState:SetScale(1.5 * 0.975, 1.5 * 0.975)
-    inst.AnimState:SetMultColour(1, 0.32, 0.12, 0.72)
+    inst.AnimState:SetMultColour(0.44, 0.78, 1, 0.78)
     inst.persists = false
     inst.entity:SetPristine()
     if not TheWorld.ismastersim then

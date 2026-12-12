@@ -10,7 +10,6 @@ return function(api)
     local G = GLOBAL
     Assets = {
         Asset("ANIM", "anim/bearger/asc_bearger_c1.zip"),
-        Asset("ANIM", "anim/bearger/asc_bearger_ground.zip"),
         Asset("ANIM", "anim/bearger/asc_bearger_c2.zip"),
     }
     PrefabFiles = { "asc_bearger_soil" }

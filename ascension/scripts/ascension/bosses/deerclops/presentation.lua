@@ -133,7 +133,7 @@ function M.install(e)
         }, {
             attack = true,
             enter = function(c)
-                c:WarnFollow()
+                c:TraceFollow()
             end,
         })
     end
@@ -187,52 +187,7 @@ local function samples(g)
     visit(g)
     return points
 end
-local function ground(g, released, list)
-    if g.kind == "lanes" then
-        for _, v in ipairs(g.lanes) do
-            ground(v, released, list)
-        end
-        return
-    end
-    local name
-    if g.kind == "corridor" then
-        if math.abs(g.length - 5) < 0.001 then
-            name = "opening"
-        elseif math.abs(g.length - 3.15) < 0.001 then
-            name = "chase1"
-        elseif math.abs(g.length - 2.4) < 0.001 then
-            name = "chase2"
-        elseif math.abs(g.length - 3) < 0.001 then
-            name = "chase3"
-        end
-    elseif g.kind == "sector" then
-        name = g.inner < 1 and "split1" or (g.inner < 3 and "split2" or "split3")
-    end
-    if not name then
-        return
-    end
-    local e = G.SpawnPrefab(released and "asc_deer_ground_release" or "asc_deer_ground_warning")
-    if e then
-        e.Transform:SetPosition(g.x, 0, g.z)
-        e.Transform:SetRotation(-math.atan2(g.dz, g.dx) * 180 / math.pi)
-        e.AnimState:PlayAnimation("asc_deer_ground_" .. name, true)
-        list[#list + 1] = e
-    end
-end
-function M.warning(g)
-    local list = {}
-    ground(g, false, list)
-    return list
-end
-function M.clear(list)
-    for _, e in ipairs(list or {}) do
-        if e:IsValid() then
-            e:Remove()
-        end
-    end
-end
 function M.strike(g)
-    ground(g, true, {})
     for _, p in ipairs(samples(g)) do
         local e = G.SpawnPrefab("deerclops_icespike_fx")
         if e then

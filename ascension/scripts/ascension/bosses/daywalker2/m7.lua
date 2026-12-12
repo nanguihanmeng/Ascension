@@ -266,7 +266,6 @@ M.states = {
             play(inst, "rummage_pre")
             inst.AnimState:PushAnimation("rummage_loop", true)
             inst.SoundEmitter:PlaySound("qol1/daywalker_scrappy/rummage_lp", "asc_dw2_m7_rummage")
-            fx(cast, "asc_dw2_m7_mark", cast.hx, cast.hz, 0.85)
             field.warn(cast, fx)
             inst.sg:SetTimeout(1.05)
         end,
@@ -441,7 +440,6 @@ M.states = {
             inst:ForceFacePoint(cast.tx, 0, cast.tz)
             play(inst, "throw_pre")
             inst.SoundEmitter:PlaySound("daywalker/voice/speak_short")
-            cast.landing_cue = fx(cast, "asc_dw2_m7_mark", cast.tx, cast.tz, 2.5)
             cast.landing_shadow = fx(cast, "asc_dw2_m7_shadow", cast.tx, cast.tz, 1.35)
             emit(inst, cast, "throw_lock", { tx = cast.tx, tz = cast.tz })
         end,
@@ -511,9 +509,6 @@ M.states = {
         end,
         ontimeout = function(inst)
             local cast = inst._asc_dw2_m7
-            if valid(cast.landing_cue) then
-                cast.landing_cue:Remove()
-            end
             if valid(cast.landing_shadow) then
                 cast.landing_shadow:Remove()
             end

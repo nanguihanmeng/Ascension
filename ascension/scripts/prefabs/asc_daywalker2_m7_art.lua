@@ -48,30 +48,6 @@ local function raised()
     return inst
 end
 
-local function marker()
-    local inst = CreateEntity()
-    inst.entity:AddTransform()
-    inst.entity:AddAnimState()
-    inst.entity:AddNetwork()
-    inst:AddTag("NOCLICK")
-    inst:AddTag("FX")
-    inst:AddTag("asc_dw2_m7_resource")
-    inst.AnimState:SetBank("reticuleaoe")
-    inst.AnimState:SetBuild("reticuleaoe")
-    inst.AnimState:PlayAnimation("idle_small_target", true)
-    inst.AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)
-    inst.AnimState:SetLayer(LAYER_BACKGROUND)
-    inst.AnimState:SetSortOrder(3)
-    inst.AnimState:SetLightOverride(0.3)
-    inst.AnimState:SetMultColour(0.99, 0.65, 0.25, 0.95)
-    inst.AnimState:SetAddColour(0.24, 0.13, 0.04, 0)
-    inst.entity:SetPristine()
-    if TheWorld.ismastersim then
-        inst.persists = false
-    end
-    return inst
-end
-
 local function ground_art(bank, build, clip, alpha, expires, ground, height)
     return function()
         local inst = CreateEntity()
@@ -122,7 +98,6 @@ end
 
 return Prefab("asc_dw2_m7_heavy", heavy, heavy_assets),
     Prefab("asc_dw2_m7_raised", raised, heavy_assets),
-    Prefab("asc_dw2_m7_mark", marker, { Asset("ANIM", "anim/reticuleaoe.zip") }),
     Prefab(
         "asc_dw2_m7_pile",
         ground_art("scrappile", "scrappile", "side_idle1", 0.88),
@@ -133,7 +108,6 @@ return Prefab("asc_dw2_m7_heavy", heavy, heavy_assets),
         ground_art("scrappile", "scrappile", "loopside2", 0.86, nil, false, 0.48),
         { Asset("ANIM", "anim/scrappile.zip") }
     ),
-    Prefab("asc_dw2_m7_rim", marker, { Asset("ANIM", "anim/reticuleaoe.zip") }),
     Prefab(
         "asc_dw2_m7_dust",
         ground_art("collapse", "structure_collapse_fx", "collapse_small", 0.62, 0.78, false, 0.48),

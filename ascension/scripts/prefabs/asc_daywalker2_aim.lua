@@ -1,4 +1,4 @@
-local assets = { Asset("ANIM", "anim/reticuleaoe.zip") }
+local assets = { Asset("ANIM", "anim/scrapball.zip") }
 
 local function fn()
     local inst = CreateEntity()
@@ -8,13 +8,13 @@ local function fn()
     inst:AddTag("FX")
     inst:AddTag("NOCLICK")
     inst.Transform:SetScale(0.9, 0.9, 0.9)
-    inst.AnimState:SetBank("reticuleaoe")
-    inst.AnimState:SetBuild("reticuleaoe")
-    inst.AnimState:PlayAnimation("idle_small_target", true)
+    inst.AnimState:SetBank("scrapball")
+    inst.AnimState:SetBuild("scrapball")
+    inst.AnimState:PlayAnimation("shadow1", true)
     inst.AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)
     inst.AnimState:SetLayer(LAYER_BACKGROUND)
     inst.AnimState:SetSortOrder(2)
-    inst.AnimState:SetMultColour(0.96, 0.59, 0.24, 0.92)
+    inst.AnimState:SetMultColour(0.68, 0.54, 0.42, 0.80)
     inst.entity:SetPristine()
     if TheWorld.ismastersim then
         inst.persists = false
