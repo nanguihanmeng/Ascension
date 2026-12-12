@@ -21,12 +21,9 @@
 
 例如修改龙蝇时，从[龙蝇安装器](ascension/scripts/ascension/bosses/dragonfly/install.lua)进入 [`normal.lua`](ascension/scripts/ascension/bosses/dragonfly/normal.lua) 或 [`m7_fireflow.lua`](ascension/scripts/ascension/bosses/dragonfly/m7_fireflow.lua)。安装器登记的 [`asc_df_slice_fx`](ascension/scripts/prefabs/asc_df_slice_fx.lua) 声明了该特效所用的原版动画。暗影三王共用 [`shadow_chess/install.lua`](ascension/scripts/ascension/bosses/shadow_chess/install.lua)，遭遇接口在同目录的 [`encounter.lua`](ascension/scripts/ascension/bosses/shadow_chess/encounter.lua)。普通及悲惨蟾蜍共用 [`toadstool/install.lua`](ascension/scripts/ascension/bosses/toadstool/install.lua)。
 
-## 提交改动
+## 参与贡献
 
-- 以 `develop` 为 PR 目标，`main` 用于正式版本。版本号由维护者在发布时调整。小修提升最后一位，新增 Boss 提升中间一位，主版本由作者决定。
-- Lua 按 5.1 编写，使用四空格缩进、UTF-8 无 BOM、LF 和末尾换行。让格式整理与行为修改容易分别审查。提交前运行 `git diff --check`，并在 DST 中核对受影响的正常入口。
-- 改动涉及 prefab、动画标识、配置键、存档字段、网络或跨模组事件时，在 PR 说明现有调用方与兼容影响。新增资源注明来源、使用位置和分发权限。
-- PR 写明问题、影响、实际验证与未覆盖项。有专服验证或单客户端验证时，注明所用环境。GitHub 源码中的 [`ascension/`](ascension/) 是游戏运行目录，安装副本使用这一层。
+普通贡献从 `develop` 分支开始，并提交到 `develop`。代码风格、验证要求、PR 模板与合并条件见[贡献指南](CONTRIBUTING.md)。
 
 ## 许可与署名
 

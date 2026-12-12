@@ -30,11 +30,9 @@ function M.seed(cast, spawn)
 end
 
 function M.warn(cast, spawn)
-    local x, z = M.point(cast, DEBRIS_Q, 0)
-    cast.debris_cue = spawn(cast, "asc_dw2_m7_rim", x, z, 1.43)
     cast.lean = {}
     for _, q in ipairs({ 3.3, 5.5, 7.3 }) do
-        x, z = M.point(cast, q, -2.25)
+        local x, z = M.point(cast, q, -2.25)
         cast.lean[#cast.lean + 1] = spawn(cast, "asc_dw2_m7_lean", x, z, 0.8)
     end
 end
@@ -52,9 +50,6 @@ function M.first(inst, cast, spawn, hit, emit)
     inst.SoundEmitter:PlaySound("dontstarve/common/destroy_metal")
     emit(inst, cast, "debris", { tx = x, tz = z, radius = DEBRIS_R })
     hit(inst, cast, "debris", x, z, DEBRIS_R, 180)
-    if cast.debris_cue and cast.debris_cue:IsValid() then
-        cast.debris_cue:Remove()
-    end
     for _, pile in ipairs(cast.lean) do
         if pile:IsValid() then
             pile:Remove()

@@ -26,12 +26,6 @@ return function(api)
         Asset("ANIM", "anim/antlion_sinkhole.zip"),
     }
     PrefabFiles = { "asc_al_resources", "asc_al_m7_resources" }
-    G.STRINGS.NAMES.ASC_AL_BANK = "Sand Bulwark"
-    G.STRINGS.CHARACTERS.GENERIC.DESCRIBE.ASC_AL_BANK = "Breaking it should stop the sand."
-    G.STRINGS.NAMES.ASC_AL_BED = "Moving Sand Bed"
-    G.STRINGS.CHARACTERS.GENERIC.DESCRIBE.ASC_AL_BED = "The sand follows its crest."
-    G.STRINGS.NAMES.ASC_AL_ROCK = "Sandstone Ridge"
-    G.STRINGS.CHARACTERS.GENERIC.DESCRIBE.ASC_AL_ROCK = "The stone still holds the next fall."
     local viewport = require("ascension.bosses.antlion.viewport")
     viewport.install({
         AddModRPCHandler = AddModRPCHandler,
@@ -43,8 +37,6 @@ return function(api)
             return SendModRPCToServer(id, ...)
         end,
     })
-    G.STRINGS.NAMES.ASC_AL_M7_SOURCE = "Unstable Sand Layer"
-    G.STRINGS.CHARACTERS.GENERIC.DESCRIBE.ASC_AL_M7_SOURCE = "The pressure is coming from here."
     local meteor = require("ascension.bosses.antlion.meteor")
     local m7 = require("ascension.bosses.antlion.m7")
     local controller = require("ascension.bosses.antlion.controller")

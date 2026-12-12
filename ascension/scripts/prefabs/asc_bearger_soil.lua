@@ -1,38 +1,24 @@
 -- Dedicated ordinary soil assets. No native rock AI/workable/loot/damage.
 local assets = {
     Asset("ANIM", "anim/rock.zip"),
-    Asset("ANIM", "anim/bearger/asc_bearger_ground.zip"),
     Asset("ANIM", "anim/bearger/asc_bearger_c1.zip"),
     Asset("ANIM", "anim/bearger_ground_fx.zip"),
 }
-local function base(ground)
+local function base()
     local inst = CreateEntity()
     inst.entity:AddTransform()
     inst.entity:AddAnimState()
     inst.entity:AddNetwork()
     inst.persists = false
-    if ground then
-        inst:AddTag("FX")
-        inst:AddTag("NOCLICK")
-        inst.AnimState:SetBank("asc_bearger_ground")
-        inst.AnimState:SetBuild("asc_bearger_ground")
-        inst.AnimState:PlayAnimation("asc_bearger_ground_slam", true)
-        inst.AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)
-        inst.AnimState:SetLayer(LAYER_WORLD_BACKGROUND)
-        inst.AnimState:SetSortOrder(3)
-        inst.AnimState:SetMultColour(0.9, 0.48, 0.12, 0.65)
-        inst.AnimState:SetLightOverride(0.65)
-    else
-        inst.AnimState:SetBank("rock")
-        inst.AnimState:SetBuild("rock")
-        inst.AnimState:PlayAnimation("low")
-        inst.AnimState:SetMultColour(0.65, 0.39, 0.18, 1)
-        inst.AnimState:SetScale(0.48, 0.40)
-    end
+    inst.AnimState:SetBank("rock")
+    inst.AnimState:SetBuild("rock")
+    inst.AnimState:PlayAnimation("low")
+    inst.AnimState:SetMultColour(0.65, 0.39, 0.18, 1)
+    inst.AnimState:SetScale(0.48, 0.40)
     return inst
 end
 local function clod()
-    local inst = base(false)
+    local inst = base()
     MakeObstaclePhysics(inst, 0.48)
     inst:AddTag("hostile")
     inst:AddTag("asc_bearger_resource")
@@ -52,7 +38,7 @@ local function clod()
     return inst
 end
 local function fx()
-    local inst = base(false)
+    local inst = base()
     inst:AddTag("FX")
     inst:AddTag("NOCLICK")
     inst.AnimState:SetScale(0.22, 0.18)
@@ -64,7 +50,7 @@ local function fx()
     return inst
 end
 local function roll()
-    local inst = base(false)
+    local inst = base()
     inst.entity:AddPhysics()
     inst.Physics:SetMass(1)
     inst.Physics:SetCollisionGroup(COLLISION.ITEMS)
@@ -114,7 +100,7 @@ local function impact()
 end
 local function heave()
     -- C1 released attack art. Pure FX; actual damage and obstacles stay in C1.
-    local inst = base(false)
+    local inst = base()
     inst:AddTag("FX")
     inst:AddTag("NOCLICK")
     inst.AnimState:PlayAnimation("asc_bearger_slam_heave")
@@ -131,18 +117,8 @@ local function heave()
     inst:DoTaskInTime(0.65, inst.Remove)
     return inst
 end
-local function warning()
-    local inst = base(true)
-    inst.entity:SetPristine()
-    if not TheWorld.ismastersim then
-        return inst
-    end
-    inst:DoTaskInTime(6, inst.Remove)
-    return inst
-end
 return Prefab("asc_bearger_clod", clod, assets),
     Prefab("asc_bearger_dust", fx, assets),
     Prefab("asc_bearger_roll", roll, assets),
-    Prefab("asc_bearger_warning", warning, assets),
     Prefab("asc_bearger_soil_impact", impact, assets),
     Prefab("asc_bearger_slam_heave", heave, assets)

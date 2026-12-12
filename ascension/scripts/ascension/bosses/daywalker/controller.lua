@@ -745,7 +745,6 @@ M.states = {
             if cast.strike == 1 then
                 local x, _, z = inst.Transform:GetWorldPosition()
                 local fx, fz = x + FIST * cast.ux, z + FIST * cast.uz
-                effect(cast, "track", fx + 0.55 * cast.ux, fz + 0.55 * cast.uz, cast.yaw, 0.96)
                 emit(
                     inst,
                     cast,
@@ -930,7 +929,6 @@ M.states = {
             local fx, fz = x + 1.7 * cast.ux, z + 1.7 * cast.uz
             inst.AnimState:PlayAnimation("asc_dw_stomp")
             inst.SoundEmitter:PlaySound("daywalker/voice/attack_big", nil, 0.74)
-            effect(cast, "stomp_fan", fx, fz, cast.yaw, 0.95)
             emit(inst, cast, "stomp_wind", { skill = "M6", end_x = fx, end_z = fz })
         end,
         onupdate = function(inst)

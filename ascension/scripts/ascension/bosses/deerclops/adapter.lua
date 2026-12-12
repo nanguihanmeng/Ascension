@@ -122,29 +122,12 @@ end
 function C:OpeningGeometry()
     return Plan.opening(self.origin, self.logic.aim)
 end
-function C:Warn(name, g)
-    self:ClearWarning(name)
-    self.warnings[name] = P.warning(g)
-    self:Trace("warning", { id = tostring(name) })
-end
-function C:ClearWarning(name)
-    P.clear(self.warnings[name])
-    self.warnings[name] = nil
-end
-function C:ClearPreviews()
-    self:ClearWarning("opening")
-    for i = 1, 3 do
-        self:ClearWarning("band" .. i)
-    end
-end
-
--- including timeline callbacks, so a last-moment death cannot release a band.
+-- Recheck in timeline callbacks so a last-moment target death cannot release a band.
 function C:KeepTarget()
     if alive(self.target) then
         return true
     end
     if self.logic:lose_target() then
-        self:ClearPreviews()
         self:Trace("target-invalid", { reason = "original-target-invalid" })
         P.go(self, "recovery")
     end
@@ -157,10 +140,9 @@ function C:LockOpening()
     self.locked = true
     self.logic:lock(xy(self.target))
     self:Face(self.logic.aim)
-    self:Warn("opening", self:OpeningGeometry())
     self:Trace("direction-lock", { origin = self.origin, aim = self.logic.aim, target = self.target.GUID })
 end
-function C:Queue(g, phase, delay, mult, preview)
+function C:Queue(g, phase, delay, mult)
     local h = self.logic:queue(g, phase, now(), delay, mult)
     if not h then
         return nil
@@ -170,12 +152,6 @@ function C:Queue(g, phase, delay, mult, preview)
         alive(t) and self.inst.components.combat:CalcDamage(t)
         or self.inst.components.combat.defaultdamage * (self.inst.components.combat.playerdamagepercent or 1)
     ) * Balance.ordinary_damage_scale
-    if preview and self.warnings[preview] then
-        self.warnings[h.id] = self.warnings[preview]
-        self.warnings[preview] = nil
-    elseif delay > 0 then
-        self:Warn(h.id, g)
-    end
     self:Trace("released", { phase = phase, id = h.id, base_damage = h.base_damage, multiplier = mult })
     return h
 end
@@ -183,7 +159,7 @@ function C:ReleaseOpening()
     if not self:KeepTarget() then
         return
     end
-    self:Queue(self:OpeningGeometry(), "opening", 0, 0.8, "opening")
+    self:Queue(self:OpeningGeometry(), "opening", 0, 0.8)
 end
 function C:ChooseFollow()
     if not self:KeepTarget() then
@@ -216,7 +192,7 @@ function C:BandGeometry(index)
     end
     return Plan.split(self.origin, self.logic.aim, self.logic.branch_side, index)
 end
-function C:WarnFollow()
+function C:TraceFollow()
     if self.logic.branch == "chase" then
         self:Trace("m2-entry", {
             source = self.last_chain,
@@ -227,16 +203,12 @@ function C:WarnFollow()
             pending = #self.logic.pending,
         })
     end
-    for i = 1, 3 do
-        self:Warn("band" .. i, self:BandGeometry(i))
-    end
 end
 function C:ReleaseBand(index)
     if not self:KeepTarget() then
         return
     end
-    local h =
-        self:Queue(self:BandGeometry(index), "follow", 0, self.logic.branch == "chase" and 0.9 or 1.1, "band" .. index)
+    local h = self:Queue(self:BandGeometry(index), "follow", 0, self.logic.branch == "chase" and 0.9 or 1.1)
     if h then
         h.band = index
     end
@@ -246,7 +218,6 @@ function C:Recover()
     P.go(self, "recovery")
 end
 function C:Finish()
-    self:ClearPreviews()
     P.stop(self.inst)
     self.logic:finish(now())
     self:Trace("finish")
@@ -264,14 +235,8 @@ function C:Abort(reason, terminal, return_idle)
     require("ascension.bosses.deerclops.m6").clear(self)
     self.logic:interrupt(terminal and reason or "interrupted")
     self.logic.next_at = now() + 8
-    self:ClearPreviews()
     P.stop(self.inst)
     self:Release()
-    if terminal then
-        for k in pairs(self.warnings) do
-            self:ClearWarning(k)
-        end
-    end
     self:Trace("abort", { reason = reason })
     if return_idle and P.owned(self.inst) and alive(self.inst) then
         self.internal = true
@@ -300,7 +265,6 @@ function C:Tick()
         self:KeepTarget()
     end
     for _, h in ipairs(self.logic:ready(now())) do
-        self:ClearWarning(h.id)
         P.strike(h.geometry)
         local origin = self.origin or xy(self.inst)
         local targets = G.TheSim:FindEntities(origin.x, 0, origin.z, 22, { "player" }, { "INLIMBO", "playerghost" })
@@ -357,7 +321,6 @@ function M.initialize(c, inst)
     c.inst = inst
     c.logic = Logic.new()
     c.history = {}
-    c.warnings = {}
     c.task = inst:DoPeriodicTask(0.05, function()
         c:Tick()
     end)

@@ -1,4 +1,8 @@
-local assets = { Asset("ANIM", "anim/rock.zip"), Asset("ANIM", "anim/minotaur/asc_minotaur_warning.zip") }
+local assets = { Asset("ANIM", "anim/rock.zip") }
+local warning_assets = {
+    Asset("ANIM", "anim/warning_shadow.zip"),
+    Asset("ANIM", "anim/minotaur/asc_minotaur_warning.zip"),
+}
 local Config = require("ascension.bosses.minotaur.config")
 
 local function warningfn()
@@ -8,13 +12,12 @@ local function warningfn()
     inst.entity:AddNetwork()
     inst:AddTag("FX")
     inst:AddTag("NOCLICK")
-    inst.AnimState:SetBank("asc_minotaur_warning")
-    inst.AnimState:SetBuild("asc_minotaur_warning")
-    inst.AnimState:PlayAnimation("asc_minotaur_warning_landing", true)
-    inst.AnimState:SetOrientation(ANIM_ORIENTATION.OnGround)
+    inst.AnimState:SetBank("warning_shadow")
+    inst.AnimState:SetBuild("warning_shadow")
+    inst.AnimState:PlayAnimation("idle", true)
     inst.AnimState:SetLayer(LAYER_WORLD_BACKGROUND)
     inst.AnimState:SetSortOrder(3)
-    inst.AnimState:SetMultColour(1, 0.72, 0.18, 0.85)
+    inst.AnimState:SetMultColour(1, 1, 1, 0.85)
     inst.AnimState:SetLightOverride(1)
     inst.entity:SetPristine()
     inst.persists = false
@@ -120,5 +123,5 @@ local function stonefn()
 end
 
 return Prefab("asc_minotaur_stone", stonefn, assets, { "rock_break_fx" }),
-    Prefab("asc_minotaur_warning", warningfn, assets),
+    Prefab("asc_minotaur_warning", warningfn, warning_assets),
     Prefab("asc_minotaur_decoy", decoyfn, assets)

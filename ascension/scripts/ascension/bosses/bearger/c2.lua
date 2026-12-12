@@ -27,12 +27,6 @@ function C:Trace(e, d)
     end
     print("[ASC_BEARGER_C2] " .. G.json.encode(d))
 end
-function C:ClearWarning()
-    if self.warning and self.warning:IsValid() then
-        self.warning:Remove()
-    end
-    self.warning = nil
-end
 function C:Stop()
     if self.move_task then
         self.move_task:Cancel()
@@ -124,14 +118,6 @@ function C:Lock()
     self.origin = { x = x, z = z }
     self.rotation = -math.atan2(self.dz, self.dx) / G.DEGREES
     self.inst.Transform:SetRotation(self.rotation)
-    local f = G.SpawnPrefab("asc_bearger_warning")
-    f.AnimState:PlayAnimation("asc_bearger_ground_lane", true)
-    f.Transform:SetPosition(x, 0, z)
-    f.Transform:SetRotation(self.rotation)
-    f.AnimState:SetScale(self.distance / 8, 1.2)
-    f._bearger_c2_owner = self.inst
-    f._bearger_c2_cast = self.seq
-    self.warning = f
     self:Trace("M4-lock", {
         target = self.target.GUID,
         x = x,
@@ -165,7 +151,6 @@ function C:Drive()
     if not self.dx or not alive(self.target) or self.inst.components.combat.target ~= self.target then
         return self:Recover("target-invalid-before-release")
     end
-    self:ClearWarning()
     self.phase = "drive"
     self.born = G.GetTime()
     self.ticks = 0
@@ -297,7 +282,6 @@ function C:Recover(reason)
     end
     local from = self.phase
     self:Stop()
-    self:ClearWarning()
     self.phase = "recover"
     self.ready = G.GetTime() + 12
     self:Trace("recovery", { reason = reason, from = from, seconds = 3 })
@@ -328,7 +312,6 @@ function C:Abort(reason)
         self.reward = nil
     end
     self:Stop()
-    self:ClearWarning()
     self.active = false
     self.phase = nil
     self.ready = G.GetTime() + 12

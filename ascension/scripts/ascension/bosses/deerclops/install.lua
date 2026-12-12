@@ -8,13 +8,11 @@ return function(api)
     local Assets, PrefabFiles
 
     local G = GLOBAL
-    Assets = { Asset("ANIM", "anim/deerclops/asc_deer_combo.zip"), Asset("ANIM", "anim/deerclops/asc_deer_ground.zip") }
+    Assets = { Asset("ANIM", "anim/deerclops/asc_deer_combo.zip") }
     Assets[#Assets + 1] = Asset("ANIM", "anim/deerclops/asc_deer_c3.zip")
-    Assets[#Assets + 1] = Asset("ANIM", "anim/deerclops/asc_deer_c3_ground.zip")
-    PrefabFiles = { "asc_deer_visual", "asc_deer_ground" }
+    PrefabFiles = { "asc_deer_visual" }
     PrefabFiles[#PrefabFiles + 1] = "asc_deer_c3_fx"
     Assets[#Assets + 1] = Asset("ANIM", "anim/deerclops/asc_deer_m6.zip")
-    Assets[#Assets + 1] = Asset("ANIM", "anim/deerclops/asc_deer_m6_ground.zip")
     PrefabFiles[#PrefabFiles + 1] = "asc_deer_m6"
     Assets[#Assets + 1] = Asset("ANIM", "anim/deerclops/asc_deer_m7.zip")
     Assets[#Assets + 1] = Asset("ANIM", "anim/deerclops/asc_deer_m7_ice.zip")

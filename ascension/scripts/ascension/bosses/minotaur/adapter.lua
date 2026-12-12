@@ -270,6 +270,9 @@ function C:Throw()
             stone:Reveal()
         end
         if valid(p.warning) then
+            p.warning.AnimState:SetBank("asc_minotaur_warning")
+            p.warning.AnimState:SetBuild("asc_minotaur_warning")
+            p.warning.AnimState:SetOrientation(G.ANIM_ORIENTATION.OnGround)
             p.warning.AnimState:PlayAnimation(
                 p.real and "asc_minotaur_warning_identity_real" or "asc_minotaur_warning_identity_fake",
                 true

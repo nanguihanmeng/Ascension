@@ -21,6 +21,14 @@ local M = {}
 M.DEFAULT_LANG = "zh"
 M.LANGS = { "zh", "en" }
 
+-- The game's locale is independent of the host's announcement language.
+function M.client_lang(locale_code)
+    if locale_code == nil or locale_code == "zh" or locale_code == "zht" or locale_code == "zhr" then
+        return "zh"
+    end
+    return "en"
+end
+
 --- Normalise any accepted language token to "zh" or "en". Unknown -> zh.
 function M.normalize_lang(lang)
     if type(lang) ~= "string" then
@@ -88,6 +96,10 @@ M.MESSAGES = {
     event_start = {
         zh = "事件开始：%s",
         en = "Event started: %s",
+    },
+    event_end = {
+        zh = "%s已结束。",
+        en = "%s has ended.",
     },
     event_cancel = {
         zh = "事件取消：%s（%s）",
@@ -179,6 +191,76 @@ local function render(lang, key, args)
     return out
 end
 
+-- Keep original entity IDs stable across locales.
+local prefab_text = {
+    ASC_AL_BANK = { "沙垒", "Sand Bulwark", "打散它，沙势就该停了。", "Breaking it should stop the sand." },
+    ASC_AL_BED = { "流沙床", "Shifting Sand Bed", "沙子跟着沙脊走。", "The sand follows the crest." },
+    ASC_AL_M7_SOURCE = {
+        "松动沙层",
+        "Unstable Sand Layer",
+        "压力正从这里传来。",
+        "The pressure is coming from here.",
+    },
+    ASC_AL_ROCK = {
+        "砂岩脊",
+        "Sandstone Ridge",
+        "这块石头还撑着上面的沙。",
+        "That ridge is still holding the sand up.",
+    },
+    ASC_BEARGER_CLOD = {
+        "翻起的土块",
+        "Uprooted Clod",
+        "它把地皮都掀起来了。",
+        "It tore up the ground.",
+    },
+    ASC_DEER_M6_WEAKPOINT = { "冰结", "Ice Knot" },
+    ASC_DF_SEED = { "龙蝇火种", "Dragonfly Ember Seed" },
+    ASC_DW_LEECH = { "寄生暗影", "Parasitic Shadeling" },
+    ASC_KL_ANCHOR = {
+        "锁链锚",
+        "Chain Anchor",
+        "打断锁链，剩下的火焰就出不来了。",
+        "Break the lock to stop the remaining flames.",
+    },
+    ASC_MD_COLUMN = { "冰柱", "Ice Column" },
+    ASC_MINOTAUR_DECOY = { "守卫落石", "Guardian Boulder" },
+    ASC_MINOTAUR_STONE = {
+        "守卫落石",
+        "Guardian Boulder",
+        "那头守卫掷来的石头。",
+        "The Guardian hurled this one.",
+    },
+    ASC_MOOSE_FEATHER = { "束风羽", "Windbound Feather" },
+    ASC_MOOSE_STORM_FEATHER = { "束风羽", "Windbound Feather" },
+    ASC_SHADOW_CHESS_BISHOP_KNOT = { "暗影羽结", "Shadow Feather Knot" },
+    ASC_STALKER_ECHO_CAVE = { "洞穴骨架", "Cavern Echo" },
+    ASC_STALKER_ECHO_FOREST = { "森林骨架", "Forest Echo" },
+    ASC_STALKER_NEEDLE = {
+        "织影骨针",
+        "Shadowwoven Bone Needle",
+        "暗影缠着这根骨针。",
+        "Shadows are wound around the bone.",
+    },
+    ASC_STALKER_SCREEN = {
+        "披影骨屏",
+        "Shadowwoven Bone Screen",
+        "骨头之间满是暗影。",
+        "Shadow fills the gaps between the bones.",
+    },
+    ASC_TS_SAC = { "孢囊", "Spore Sac", "里面的孢子越来越多了。", "It's swelling with spores." },
+    ASC_TS_WALL = { "胞壁", "Spore Bulwark", "它护住了一侧。", "It shields one side." },
+}
+
+function M.register_prefab_text(strings, lang)
+    local index = M.normalize_lang(lang) == "en" and 2 or 1
+    for prefab, text in pairs(prefab_text) do
+        strings.NAMES[prefab] = text[index]
+        if text[index + 2] then
+            strings.CHARACTERS.GENERIC.DESCRIBE[prefab] = text[index + 2]
+        end
+    end
+end
+
 --- Format one known message. Unknown key -> explicit "[untranslated: key]"
 --- marker. Argument-shape mismatch -> explicit "[text argument error: key]".
 -- @param lang  "zh" (default) or "en"
@@ -203,31 +285,31 @@ end
 
 M.BOSS_NAMES = {
     deerclops = { zh = "巨鹿", en = "Deerclops" },
-    mutateddeerclops = { zh = "变异巨鹿", en = "Mutated Deerclops" },
+    mutateddeerclops = { zh = "变异巨鹿", en = "Crystal Deerclops" },
     bearger = { zh = "熊獾", en = "Bearger" },
-    mutatedbearger = { zh = "变异熊獾", en = "Mutated Bearger" },
+    mutatedbearger = { zh = "变异熊獾", en = "Armored Bearger" },
     moose = { zh = "鹿角鹅", en = "Moose/Goose" },
     minotaur = { zh = "远古守护者", en = "Ancient Guardian" },
     klaus = { zh = "克劳斯", en = "Klaus" },
     dragonfly = { zh = "龙蝇", en = "Dragonfly" },
     antlion = { zh = "蚁狮", en = "Antlion" },
-    worm_boss = { zh = "洞穴蠕虫首领", en = "Cave Worm Boss" },
+    worm_boss = { zh = "洞穴蠕虫首领", en = "Great Depths Worm" },
     beequeen = { zh = "蜂王", en = "Bee Queen" },
     toadstool = { zh = "毒蕈蛤蟆", en = "Toadstool" },
     toadstool_dark = { zh = "苦难毒蕈蛤蟆", en = "Misery Toadstool" },
-    stalker = { zh = "暗影潜伏者", en = "Shadow Stalker" },
-    stalker_forest = { zh = "森林潜伏者", en = "Forest Stalker" },
+    stalker = { zh = "暗影潜伏者", en = "Reanimated Skeleton" },
+    stalker_forest = { zh = "森林潜伏者", en = "Reanimated Skeleton" },
     stalker_atrium = { zh = "远古织影者", en = "Ancient Fuelweaver" },
-    daywalker = { zh = "日行者", en = "Daywalker" },
-    daywalker2 = { zh = "日行者（废墟）", en = "Daywalker (Ruins)" },
+    daywalker = { zh = "日行者", en = "Nightmare Werepig" },
+    daywalker2 = { zh = "日行者（废墟）", en = "Scrappy Werepig" },
     malbatross = { zh = "邪天翁", en = "Malbatross" },
     crabking = { zh = "蟹王", en = "Crab King" },
-    sharkboi = { zh = "鲨鱼王", en = "Shark King" },
+    sharkboi = { zh = "鲨鱼王", en = "Frostjaw" },
     eyeofterror = { zh = "恐怖之眼", en = "Eye of Terror" },
     twinofterror1 = { zh = "恐怖之瞳·左", en = "Twin of Terror I" },
     twinofterror2 = { zh = "恐怖之瞳·右", en = "Twin of Terror II" },
-    wagboss_robot = { zh = "废料机甲", en = "Scrap W.A.R.B.O.T." },
-    vault_pillar_guard = { zh = "遗迹守卫", en = "Vault Guardian" },
+    wagboss_robot = { zh = "废料机甲", en = "W.A.R.B.O.T." },
+    vault_pillar_guard = { zh = "遗迹守卫", en = "Ancient Guard Tower" },
     alterguardian_phase1 = { zh = "天体守卫·第一相", en = "Celestial Champion I" },
     alterguardian_phase1_lunarrift = { zh = "裂隙天体守卫·第一相", en = "Rift Celestial Champion I" },
     alterguardian_phase2 = { zh = "天体守卫·第二相", en = "Celestial Champion II" },
@@ -238,14 +320,14 @@ M.BOSS_NAMES = {
     shadow_bishop = { zh = "暗影主教", en = "Shadow Bishop" },
     spiderqueen = { zh = "蜘蛛女王", en = "Spider Queen" },
     leif = { zh = "树精", en = "Treeguard" },
-    leif_sparse = { zh = "稀疏树精", en = "Lumpy Treeguard" },
+    leif_sparse = { zh = "稀疏树精", en = "Treeguard" },
     lordfruitfly = { zh = "果蝇领主", en = "Lord of the Fruit Flies" },
     warg = { zh = "座狼", en = "Varg" },
     claywarg = { zh = "陶土座狼", en = "Clay Varg" },
     gingerbreadwarg = { zh = "姜饼座狼", en = "Gingerbread Varg" },
-    mutatedwarg = { zh = "变异座狼", en = "Mutated Varg" },
+    mutatedwarg = { zh = "变异座狼", en = "Possessed Varg" },
     walrus = { zh = "海象", en = "MacTusk" },
-    spat = { zh = "喷吐兽", en = "Spitter" },
+    spat = { zh = "喷吐兽", en = "Ewecus" },
     archive_centipede = { zh = "档案蜈蚣", en = "Archive Centipede" },
 }
 
@@ -563,6 +645,23 @@ end
 function M.event_start(lang, event_type)
     lang = M.normalize_lang(lang)
     return render(lang, "event_start", { M.event_name(lang, event_type) })
+end
+
+local event_cancel_reasons = {
+    ["target-invalid"] = { zh = "没有可用目标", en = "no valid target" },
+    ["remote-cancel"] = { zh = "负责的世界分片已取消事件", en = "the host shard called it off" },
+    ["restart-cancel"] = { zh = "世界已重启", en = "the world restarted" },
+    ["world-remove"] = { zh = "世界正在关闭", en = "the world is shutting down" },
+}
+
+function M.event_end(lang, event_type, reason)
+    lang = M.normalize_lang(lang)
+    local event = M.event_name(lang, event_type)
+    local explanation = event_cancel_reasons[reason]
+    if explanation ~= nil then
+        return render(lang, "event_cancel", { event, explanation[lang] })
+    end
+    return render(lang, "event_end", { event })
 end
 
 function M.event_cancel(lang, event_type, reason)

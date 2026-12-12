@@ -1,3 +1,4 @@
+local G = rawget(_G, "GLOBAL") or _G
 local M = {}
 local kinds = { "forest", "cave" }
 local thresholds = { 0.90, 0.75, 0.55, 0.35, 0.10 }
@@ -20,12 +21,21 @@ function M.CanPlayerDamage(player)
         return false
     end
     local sanity = player.components.sanity
-    -- GetPercent may report induced insanity instead of the player's actual sanity.
-    return sanity ~= nil
-        and type(sanity.current) == "number"
-        and type(sanity.max) == "number"
-        and sanity.max > 0
-        and sanity.current < sanity.max * 0.2
+    if sanity == nil or type(sanity.current) ~= "number" or type(sanity.max) ~= "number" or sanity.max <= 0 then
+        return false
+    end
+    if sanity.current < sanity.max * 0.2 then
+        return true
+    end
+
+    -- These two native items can set effective sanity to zero without changing the stored value.
+    local inventory = player.components.inventory
+    if inventory == nil or not sanity:IsInsane() or sanity:GetPercent() ~= 0 then
+        return false
+    end
+    local head = inventory:GetEquippedItem(G.EQUIPSLOTS.HEAD)
+    local body = inventory:GetEquippedItem(G.EQUIPSLOTS.BODY)
+    return (head ~= nil and head.prefab == "skeletonhat") or (body ~= nil and body.prefab == "purpleamulet")
 end
 
 function M.ResolveAttacker(source)
