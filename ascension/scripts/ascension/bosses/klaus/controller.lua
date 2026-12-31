@@ -1,5 +1,6 @@
 -- Klaus-only C1 slice. Other roots remain unavailable until the first live gate.
 local G = rawget(_G, "GLOBAL") or _G
+local deer_cast_adapter = require("ascension.bosses.klaus.deer_cast_adapter")
 local M = {}
 local C = {}
 C.__index = C
@@ -12,11 +13,6 @@ end
 local function pos(e)
     local x, _, z = e.Transform:GetWorldPosition()
     return x, z
-end
-local function magic(e)
-    return valid(e)
-        and e.sg
-        and (e.sg.currentstate.name:sub(1, 6) == "magic_" or e.sg.currentstate.name:sub(1, 13) == "asc_kl_magic_")
 end
 function C:Trace(event, row)
     row = row or {}
@@ -227,9 +223,7 @@ function C:CancelBranch(reason)
     end
     self.branch_cancelled = true
     local pending = 5 - (self.emitted or 0)
-    if self.lease then
-        self.lease.revoked = true
-    end
+    deer_cast_adapter.revoke(self.lease)
     self:Trace("branch-cancel", {
         reason = reason,
         source = valid(self.anchor) and self.anchor.GUID or false,
@@ -396,10 +390,7 @@ function C:SendCommand()
     self.deer:ForceFacePoint(x, 0, z)
     -- Native movement between Klaus's windup and the actual command is not
     -- an interrupted spell. Bind the deer capability only as deercast issues.
-    self.deer._asc_kl_lease = self.lease
-    self.lease.sent = true
-    self.lease.response_deadline = G.GetTime() + 2
-    self.deer:PushEvent("deercast")
+    deer_cast_adapter.send(self.lease, G.GetTime())
     self:Trace("deer-command-received", { deer = self.deer.GUID, state = self.deer.sg.currentstate.name })
     -- PushEvent queues native SG events. Its present state is not an ack.
 end
@@ -423,7 +414,7 @@ function C:PollCommand()
     then
         self:CancelBranch("native-deer-response-deadline")
     end
-    if self.fire_done and self:CountAttacks() == 0 and not magic(self.deer) then
+    if self.fire_done and self:CountAttacks() == 0 and not deer_cast_adapter.is_casting(self.deer) then
         self:Recover("complete")
     end
 end
@@ -440,9 +431,7 @@ function C:Recover(reason)
     self.recovering = true
     self.phase = "recovery"
     self.end_reason = reason
-    if self.lease then
-        self.lease.revoked = true
-    end
+    deer_cast_adapter.revoke(self.lease)
     self.inst.SoundEmitter:KillSound("asc_kl_fire")
     self.inst.sg:GoToState("asc_kl_recover", self)
     self:Trace("recovery-begin", { seconds = 2.5, reason = reason, attacks = self:CountAttacks() })
@@ -470,6 +459,7 @@ function C:Finish()
     if not self.active then
         return
     end
+    deer_cast_adapter.revoke(self.lease)
     self:ReleaseTasks()
     self:CleanObjects()
     self.active = false
@@ -487,9 +477,7 @@ function C:Finish()
     self:Trace("end", { reason = "complete", branch_result = self.end_reason, emitted = self.emitted or 0 })
 end
 function C:Abort(reason, go_idle)
-    if self.lease then
-        self.lease.revoked = true
-    end
+    deer_cast_adapter.revoke(self.lease)
     self:ReleaseTasks()
     self:CleanObjects()
     self.inst.SoundEmitter:KillSound("asc_kl_fire")
@@ -548,40 +536,7 @@ function C:Try()
     return true
 end
 function M.attach_deer(inst)
-    if inst._asc_kl_native_DoCast then
-        return
-    end
-    local original = inst.DoCast
-    inst._asc_kl_native_DoCast = original
-    inst.DoCast = function(e, targets)
-        local lease = e._asc_kl_lease
-        if lease then
-            return lease.controller:NativeDoCast(e, lease)
-        end
-        return original(e, targets)
-    end
-    inst:ListenForEvent("newstate", function(e)
-        local lease = e._asc_kl_lease
-        if not lease then
-            return
-        end
-        if magic(e) then
-            if not lease.started then
-                lease.started = true
-                lease.controller:Trace("deer-response-started", { deer = e.GUID, state = e.sg.currentstate.name })
-            end
-        elseif lease.started then
-            e._asc_kl_lease = nil
-            if
-                lease.controller.active
-                and lease.controller.lease == lease
-                and lease.controller.cast == lease.cast
-                and not lease.triggered
-            then
-                lease.controller:CancelBranch("deer-cast-interrupted")
-            end
-        end
-    end)
+    deer_cast_adapter.attach(inst)
 end
 function M.attach(inst, chain)
     local c = setmetatable(

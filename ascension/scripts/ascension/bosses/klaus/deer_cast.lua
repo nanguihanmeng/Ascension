@@ -1,5 +1,6 @@
 -- Scoped fast casts on the actual gemmed deer. Unowned native casts are intact.
 local G = rawget(_G, "GLOBAL") or _G
+local deer_cast_adapter = require("ascension.bosses.klaus.deer_cast_adapter")
 local M = {}
 local native
 local function keeper(e)
@@ -145,18 +146,7 @@ function M.install(api)
             end
         end)
         sg.events.deercast = EventHandler("deercast", function(e, data)
-            local l = e._asc_kl_lease
-            local c = keeper(e)
-            if c and l and l.controller == c and c:PermitValid(l) and not e.sg:HasStateTag("busy") then
-                local targets = e:FindCastTargets()
-                if targets then
-                    e.sg:GoToState("asc_kl_magic_pre", targets)
-                end
-                return
-            end
-            if cast then
-                cast.fn(e, data)
-            end
+            deer_cast_adapter.dispatch(e, data, keeper(e), cast)
         end)
     end)
 end
