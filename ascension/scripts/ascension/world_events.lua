@@ -30,6 +30,7 @@
 
 local C = require("ascension.constants")
 local catalog = require("ascension.catalog")
+local schedule = require("ascension.world_event_schedule")
 local wave_plan = require("ascension.world_event_wave_plan")
 
 local M = {}
@@ -295,46 +296,6 @@ function M.new_coordinator(opts)
     return self
 end
 
---- Player age is expressed in WORLD DAYS by the caller. The integration layer
--- converts the engine Age (seconds) to days BEFORE calling update(); this
--- module never converts seconds and never changes the 7-day floor.
-local function valid_players(ctx)
-    local out = {}
-    local players = (ctx and ctx.players) or {}
-    for i = 1, #players do
-        local p = players[i]
-        local age = tonumber(p.age_days) or 0
-        if age >= M.MIN_AGE_DAYS and not p.ghost and p.id ~= nil then
-            out[#out + 1] = p
-        end
-    end
-    return out
-end
-
---- Deterministic shard + target choice (smallest shard id, then smallest pid).
-local function pick_shard_target(players)
-    local shard = nil
-    for _, p in ipairs(players) do
-        local s = tostring(p.shard or "1")
-        if shard == nil or s < shard then
-            shard = s
-        end
-    end
-    if shard == nil then
-        return nil, nil
-    end
-    local target = nil
-    for _, p in ipairs(players) do
-        if tostring(p.shard or "1") == shard then
-            local id = tostring(p.id)
-            if target == nil or id < target then
-                target = id
-            end
-        end
-    end
-    return shard, target
-end
-
 function M.Coordinator.diag(self, reason)
     local d = {
         state = self.state,
@@ -442,6 +403,87 @@ local function clear_slot(self)
     self.acked_at = nil
 end
 
+local function expire_pending(self)
+    local dropped_type = self.event_type
+    self:_complete(self.event_id)
+    self:tombstone(self.event_id)
+    clear_slot(self)
+    self.state = "idle"
+    self.skipped = { event_type = dropped_type, reason = "no-ack" }
+    return self:diag("pending-timeout")
+end
+
+local function retry_pending(self, now)
+    local due = self.last_route_at == nil or now - self.last_route_at >= self.pending_retry_interval
+    if due then
+        self.pending_retries = self.pending_retries + 1
+    end
+    local age = now - (self.pending_since or now)
+    if self.pending_retries > self.pending_max_retries or age > self.pending_timeout then
+        return expire_pending(self)
+    end
+    if due then
+        return self:diag_pending(now)
+    end
+    return self:diag("pending")
+end
+
+local function update_pending(self, now, ctx)
+    if ctx.is_master ~= true then
+        return self:diag("not-master")
+    end
+    if ctx.canonical_known == false then
+        return self:diag("unknown-state")
+    end
+    -- After acceptance only explicit settlement can release the slot.
+    if self.acked then
+        return self:diag("acked")
+    end
+    return retry_pending(self, now)
+end
+
+local function issue_event(self, now, day, event_type, shard, target)
+    self.seq = self.seq + 1
+    self.event_id = string.format("asc-evt-%d-%d", day, self.seq)
+    self.event_type = event_type
+    self.shard = shard
+    self.target = target
+    self.day = day
+    self.acked = false
+    self.started = false
+    self.pending_since = now
+    self.pending_retries = 0
+    self.state = "pending"
+
+    -- diag_pending performs the single routing emit for this scheduling pass.
+    return self:diag_pending(now)
+end
+
+local function schedule_event(self, now, ctx, day)
+    local event_type, skipped = schedule.choose_event(
+        self.invasion_enabled and M.EVENT_INVASION,
+        self.fullmoon_enabled and ctx.fullmoon == true and M.EVENT_FULLMOON
+    )
+    if event_type == nil then
+        return self:diag("disabled")
+    end
+    self.skipped = skipped
+    if self.onboarding_start_day == nil then
+        self.onboarding_start_day = tonumber(ctx.adoption_start_day) or day
+    end
+    local reason, remaining = schedule.block_reason(self, ctx, day)
+    if reason ~= nil then
+        local diag = self:diag(reason)
+        diag.cooldown_remaining_days = remaining
+        return diag
+    end
+    local shard, target = schedule.target(ctx.players, M.MIN_AGE_DAYS)
+    if shard == nil then
+        return self:diag("no-eligible-player")
+    end
+    return issue_event(self, now, day, event_type, shard, target)
+end
+
 --- Advance the coordinator. `ctx` describes the canonical world view:
 -- ctx = {
 --   day = number, is_master = bool, canonical_known = bool,
@@ -459,47 +501,8 @@ function M.Coordinator.update(self, now, ctx)
         return self:diag("running")
     end
 
-    -- A pending event is retried with the SAME id, but only a bounded number of
-    -- times / for a bounded window. It never re-targets another shard.
     if self.state == "pending" then
-        if ctx.is_master ~= true then
-            return self:diag("not-master")
-        end
-        if ctx.canonical_known == false then
-            return self:diag("unknown-state")
-        end
-        -- Once the assigned shard ACCEPTED the event, the global slot is HELD
-        -- for the full warning/running lifecycle. It is never timed out, never
-        -- retried and never freed to another world's event; only an explicit
-        -- done/cancel (finish) releases it. This is the protocol fix: an
-        -- `acked == true` pending must not be dropped, otherwise a late pending
-        -- action could spawn a second global-slot event.
-        if self.acked then
-            return self:diag("acked")
-        end
-        local retry_due = self.last_route_at == nil or now - self.last_route_at >= self.pending_retry_interval
-        if retry_due then
-            self.pending_retries = self.pending_retries + 1
-        end
-        local age = now - (self.pending_since or now)
-        if self.pending_retries > self.pending_max_retries or age > self.pending_timeout then
-            -- Bounded: drop the un-acked event. Record it (ring + tombstone) so a
-            -- very late action is recognised as a replay, and do NOT move to
-            -- another shard.
-            local dropped_type = self.event_type
-            self:_complete(self.event_id)
-            self:tombstone(self.event_id)
-            clear_slot(self)
-            self.state = "idle"
-            self.skipped = { event_type = dropped_type, reason = "no-ack" }
-            return self:diag("pending-timeout")
-        end
-        -- Bounded retry CADENCE: re-route at most once per interval rather than
-        -- driving the shard RPC every update/frame.
-        if self.last_route_at == nil or (now - self.last_route_at) >= self.pending_retry_interval then
-            return self:diag_pending(now)
-        end
-        return self:diag("pending")
+        return update_pending(self, now, ctx)
     end
 
     local day = tonumber(ctx.day)
@@ -515,74 +518,7 @@ function M.Coordinator.update(self, now, ctx)
     if ctx.is_master ~= true then
         return self:diag("not-master")
     end
-
-    -- Event-type choice: ordinary invasion takes the slot; an also-eligible full
-    -- moon is SKIPPED on conflict (never queued as a follow-up). With both events
-    -- disabled we report that before any window checks.
-    local invasion_ok = self.invasion_enabled
-    local fullmoon_ok = self.fullmoon_enabled and ctx.fullmoon == true
-    local event_type = nil
-    if invasion_ok then
-        event_type = M.EVENT_INVASION
-    elseif fullmoon_ok then
-        event_type = M.EVENT_FULLMOON
-    end
-    if event_type == nil then
-        return self:diag("disabled")
-    end
-    if invasion_ok and fullmoon_ok then
-        self.skipped = { event_type = M.EVENT_FULLMOON, reason = "slot-conflict" }
-    end
-
-    -- Onboarding sits on top of the day gate; it never catches up missed waves.
-    if self.onboarding_start_day == nil then
-        self.onboarding_start_day = tonumber(ctx.adoption_start_day) or day
-    end
-    if day < self.onboarding_start_day + self.onboarding_days then
-        return self:diag("onboarding")
-    end
-
-    if day < self.first_eligible_day then
-        return self:diag("too-early")
-    end
-
-    if self.last_event_day ~= nil and day < self.last_event_day + self.cooldown_days then
-        local d = self:diag("cooldown")
-        d.cooldown_remaining_days = (self.last_event_day + self.cooldown_days) - day
-        return d
-    end
-
-    -- Optional skip gates supplied by the caller BEFORE any event is created.
-    if ctx.boss_nearby == true then
-        return self:diag("boss-nearby")
-    end
-    if ctx.no_eligible == true then
-        return self:diag("no-eligible-player")
-    end
-
-    local players = valid_players(ctx)
-    if #players == 0 then
-        return self:diag("no-eligible-player")
-    end
-    local shard, target = pick_shard_target(players)
-    if shard == nil then
-        return self:diag("no-eligible-player")
-    end
-
-    self.seq = self.seq + 1
-    self.event_id = string.format("asc-evt-%d-%d", day, self.seq)
-    self.event_type = event_type
-    self.shard = shard
-    self.target = target
-    self.day = day
-    self.acked = false
-    self.started = false
-    self.pending_since = now
-    self.pending_retries = 0
-    self.state = "pending"
-
-    -- diag_pending performs the single routing emit for this scheduling pass.
-    return self:diag_pending(now)
+    return schedule_event(self, now, ctx, day)
 end
 
 function M.Coordinator.diag_pending(self, now)
