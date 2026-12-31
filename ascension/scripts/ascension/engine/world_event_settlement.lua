@@ -121,7 +121,10 @@ function M.receive_done(runtime, version, shard, id, reason)
     end
     shard = tostring(shard)
     local coordinator, receipts = runtime.coordinator, runtime.settled
-    if already_settled(receipts, shard, id) then
+    -- A lost ACK can leave the cave waiting after the master retired its pending token.
+    -- Reply to that shard without finishing or changing the current slot.
+    local retired = type(id) == "string" and id ~= coordinator.event_id and coordinator:is_tombstoned(id)
+    if retired or already_settled(receipts, shard, id) then
         send(runtime, shard, "settled", version, id)
         return true
     end
