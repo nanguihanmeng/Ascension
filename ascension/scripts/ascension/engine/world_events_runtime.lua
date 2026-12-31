@@ -19,12 +19,7 @@
 --     * durable v2 save/load of the coordinator + executor (relative clocks,
 --       tokens, tombstones) so a restart can never double-spawn a wave.
 --
--- HONESTY
---   This module is the runtime adapter that an ASSEMBLY job activates with a
---   single `Optional.install_rpc(modenv, runtime)` call. Until that assembly
---   call is added to modmain (NOT edited by this job) the runtime is constructed
---   but reports `pending` and never claims the feature works. NO native spawn,
---   shard delivery, client view or save-reload behaviour is proven offline.
+-- Shard registration installs RPC before the world component builds this runtime.
 --
 -- PUBLIC SURFACE
 --   Optional.install_rpc(modenv, runtime) -> net adapter (registers handlers)
@@ -33,6 +28,7 @@
 --   Optional.PROTOCOL_VERSION, Optional.CHANNELS, Optional.HANDSHAKE_RETRY
 
 local events = require("ascension.world_events")
+local persistence = require("ascension.engine.world_event_persistence")
 local localization = require("ascension.localization")
 local RateBudget = require("ascension.engine.rate_budget")
 
@@ -980,8 +976,37 @@ function Runtime:on_commit_packet(shardid, version, event_id)
     return self.executor:start(action)
 end
 
+local function acknowledge_cleared(self, event_id, reason)
+    if self.net ~= nil and self.net:send_ready() then
+        self.net:broadcast(self.master_id, "done", M.PROTOCOL_VERSION, event_id, reason)
+    end
+end
+
+local function cancel_owned_event(self, event_id, reason)
+    local executor = self.executor
+    local running = executor.event_id == event_id and (executor.state == "warning" or executor.state == "active")
+    local prepared = self.prepared and self.prepared.event_id == event_id
+    if not running and not prepared then
+        acknowledge_cleared(self, event_id, reason)
+        return true
+    end
+    if self.pending_done ~= nil then
+        return false, "settlement-pending"
+    end
+    if running then
+        self.executor:cancel(reason)
+    end
+    if prepared then
+        self.prepared = nil
+    end
+    self.pending_done = { id = event_id, reason = reason }
+    self.protocol_next = nil
+    self:reconcile_finish()
+    return true
+end
+
 function Runtime:on_cancel_packet(shardid, version, event_id, reason)
-    if tostring(shardid) ~= tostring(self.master_id) then
+    if tostring(shardid) ~= self.master_id then
         return false, "not-canonical"
     end
     if version ~= M.PROTOCOL_VERSION then
@@ -995,18 +1020,11 @@ function Runtime:on_cancel_packet(shardid, version, event_id, reason)
         return false, "malformed-token"
     end
     self.token_highwater = math.max(self.token_highwater, seq)
-    if self.prepared and self.prepared.event_id == event_id then
-        self.prepared = nil
+    if self.pending_done ~= nil and self.pending_done.id == event_id then
+        self:reconcile_finish()
+        return true
     end
-    if event_id == self.executor.event_id then
-        self.executor:cancel(reason or "remote-cancel")
-    end
-    -- A matching cancellation is acknowledged even after the owner restarted
-    -- (its units do not persist); the master otherwise keeps the slot forever.
-    self.pending_done = { id = event_id, reason = reason or "remote-cancel" }
-    self.protocol_next = nil
-    self:reconcile_finish()
-    return true
+    return cancel_owned_event(self, event_id, reason or "remote-cancel")
 end
 
 function Runtime:on_done_packet(shardid, version, event_id, reason)
@@ -1051,7 +1069,10 @@ function Runtime:on_settled_packet(shardid, version, event_id)
     if self.executor.event_id == event_id then
         self.executor:reset()
     end
-    self.pending_done, self.prepared, self.protocol_next = nil, nil, nil
+    self.pending_done, self.protocol_next = nil, nil
+    if self.prepared and self.prepared.event_id == event_id then
+        self.prepared = nil
+    end
     return true
 end
 
@@ -1288,44 +1309,22 @@ end
 --------------------------------------------------------------------------
 
 function Runtime:serialize()
-    return {
-        version = M.PROTOCOL_VERSION,
-        enabled = self.enabled,
-        handshake_known = self.handshake.known,
-        coordinator = self.coordinator:serialize(),
-        executor = self.executor:serialize(),
-        token_highwater = self.token_highwater,
-        pending_done = self.pending_done,
-        last_settled = self.last_settled,
-        prepared_id = self.prepared and self.prepared.event_id or nil,
-    }
+    return persistence.snapshot(self, M.PROTOCOL_VERSION)
 end
 
---- Restore durable facts. Returns (true) or (false, reason). The executor
---- restores relative clocks; a cave resumes UNKNOWN until a real summary lands.
+--- Rebuild durable scheduling and keep a cave unknown until a canonical summary arrives.
 function Runtime:deserialize(data)
-    if type(data) ~= "table" then
-        return false, "no-data"
+    local saved, reason = persistence.restore(data, M.PROTOCOL_VERSION, self.coordinator, self.executor)
+    if saved == nil then
+        return false, reason
     end
-    if data.version ~= M.PROTOCOL_VERSION and data.version ~= 1 then
-        return false, "version"
-    end
-    if type(data.coordinator) == "table" then
-        self.coordinator:deserialize(data.coordinator)
-    end
-    if type(data.executor) == "table" then
-        self.executor:deserialize(data.executor)
-    end
-    self.token_highwater = math.max(0, tonumber(data.token_highwater) or 0)
-    self.last_settled = data.last_settled
-    self.pending_done = data.pending_done
+    self.token_highwater = saved.token_highwater
+    self.last_settled = saved.last_settled
+    self.pending_done = saved.pending_done
     self.prepared = nil
-    -- Event units deliberately do not persist. Restore scheduling and spent
-    -- tokens; retire the interrupted encounter instead of replaying waves.
-    local interrupted = self.executor.event_id or data.prepared_id
-    if interrupted ~= nil then
+    self.protocol_next = nil
+    if saved.interrupted ~= nil then
         self.executor:cancel("restart-cancel")
-        self.pending_done = { id = interrupted, reason = "restart-cancel" }
     end
     self.cancel_on_resume = self.is_master and self.coordinator.event_id ~= nil
     if self.is_master then
