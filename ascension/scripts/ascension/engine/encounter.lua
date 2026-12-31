@@ -1,5 +1,6 @@
 -- Track the players, growth lock and persistence of a native Boss encounter.
 local C = require("ascension.constants")
+local roster = require("ascension.engine.encounter_participants")
 local M = {}
 
 M.CONFIRM_WINDOW = 5.0
@@ -93,41 +94,6 @@ local function participant_position(ent)
     return nil, nil
 end
 
---- Stable identity for the per-fight counted set. A real player userid wins, so
--- a respawn / reconnect with a NEW entity instance is still the same counted
-
--- token only keeps in-process bookkeeping correct. Only the first two forms are
--- serializable and are the only ones ever written to a save.
-local function participant_identity(entity)
-    if entity == nil then
-        return nil
-    end
-    local uid = entity.userid
-    if type(uid) == "string" and uid ~= "" then
-        return "userid:" .. uid
-    end
-    if type(uid) == "number" then
-        return "userid:" .. tostring(uid)
-    end
-    if entity.GUID ~= nil then
-        return "guid:" .. tostring(entity.GUID)
-    end
-    return "inst:" .. tostring(entity)
-end
-
-local function serializable_identity(id)
-    return type(id) == "string" and (id:sub(1, 7) == "userid:" or id:sub(1, 5) == "guid:")
-end
-
-local function order_has(order, entity)
-    for i = 1, #(order or {}) do
-        if order[i] == entity then
-            return true
-        end
-    end
-    return false
-end
-
 --- Genuine B01 participant check. A ghost / invalid / limbo / dead body is
 -- never a participant, and a candidate outside the battlefield radius is
 -- rejected WHEN BOTH sides expose coordinates. The caller is the genuine
@@ -173,7 +139,7 @@ end
 --- Record a player as counted for THIS fight. A departure never clears it, so
 -- the same person cannot raise the B01 lock a second time on return.
 function M.mark_counted(self, entity)
-    local id = participant_identity(entity)
+    local id = roster.identity(entity)
     if id ~= nil then
         if self.counted_ids == nil then
             self.counted_ids = {}
@@ -185,22 +151,14 @@ end
 
 --- Has this player already been counted in this fight (by stable identity)?
 function M.is_counted(self, entity)
-    local id = participant_identity(entity)
+    local id = roster.identity(entity)
     return id ~= nil and self.counted_ids ~= nil and self.counted_ids[id] == true
 end
 
 --- Restore a player to the live participant/target sets WITHOUT counting them
 -- again. Used for a return and for saved-fight participants.
 function M.restore_participant(self, entity)
-    if entity == nil then
-        return false
-    end
-    self.participants[entity] = true
-    self.targets[entity] = true
-    if not order_has(self.order, entity) then
-        table.insert(self.order, entity)
-    end
-    return true
+    return roster.restore(self, entity)
 end
 
 --- Begin an encounter. Snapshots are taken here and locked on confirmation.
@@ -234,6 +192,7 @@ function M.begin(self, participants, world)
     self.targets = {}
     self.order = {}
     self.counted_ids = {}
+    self.legacy_identity_lock = false
     self.late_pending = {}
     self.late_order = {}
     self.n_participants = 0
@@ -272,27 +231,34 @@ function M.resume(self, participants, world, now)
     self.late_pending = {}
     self.late_order = {}
     self.world = world or self.world
-    -- The counted set is durable fight state: a loaded/saved fight keeps the
-    -- identities it already counted, and the arriving players are re-marked so a
-    -- later departure/return cannot strengthen the lock again.
-    if self.counted_ids == nil then
-        self.counted_ids = {}
-    end
-    if type(participants) == "table" then
-        for i = 1, #participants do
-            local e = participants[i]
-            if e ~= nil then
-                M.restore_participant(self, e)
-                M.mark_counted(self, e)
-            end
-        end
-    end
-    -- Preserve the confirmed participant count: the lock drives all scaling.
-    local locked_n = tonumber(self.lock.n)
-    self.n_participants = locked_n ~= nil and math.max(0, math.floor(locked_n)) or #self.order
+    self.n_participants = self.lock.n
     self.last_participant_time = now
     self.state = "active"
+    local arrivals = type(participants) == "table" and participants or {}
+    for _, entity in ipairs(arrivals) do
+        if self.b01 then
+            M.note_participant(self, entity, now)
+        else
+            M.restore_participant(self, entity)
+            M.mark_counted(self, entity)
+        end
+    end
     return true, "resumed"
+end
+
+local function note_generic_confirming(self, entity)
+    local counted = M.is_counted(self, entity)
+    if not counted and self.n_participants >= M.participant_cap(self) then
+        return false, "cap"
+    end
+    if not self.participants[entity] then
+        M.restore_participant(self, entity)
+        if not counted then
+            M.mark_counted(self, entity)
+            self.n_participants = self.n_participants + 1
+        end
+    end
+    return true
 end
 
 --- Register/refresh a genuine player participant.
@@ -315,20 +281,10 @@ function M.note_participant(self, entity, now)
     self.last_participant_time = now
     self.targets[entity] = true
     if self.state == "confirming" then
-        -- A player counted earlier in this fight (left and came back before the
-        -- lock) restores participation without consuming the cap or counting twice.
-        local counted = M.is_counted(self, entity)
-        if not counted and self.n_participants >= M.participant_cap(self) then
-            return false, "cap"
+        if self.b01 then
+            return roster.admit(self, entity, M.participant_cap(self), M.valid_participant)
         end
-        if not self.participants[entity] then
-            M.restore_participant(self, entity)
-            if not counted then
-                M.mark_counted(self, entity)
-                self.n_participants = self.n_participants + 1
-            end
-        end
-        return true
+        return note_generic_confirming(self, entity)
     end
     if self.b01 then
         return M.note_late_join(self, entity, now)
@@ -349,8 +305,11 @@ function M.note_late_join(self, entity, now)
     end
     -- A returning already-counted player: restore participation/eligibility only.
     -- They are part of the locked count already, so this never raises the lock.
+    if self.legacy_identity_lock then
+        return true, "legacy-locked"
+    end
     if M.is_counted(self, entity) then
-        M.restore_participant(self, entity)
+        roster.restore_by_identity(self, entity)
         return true, "returned"
     end
     local cap = M.participant_cap(self)
@@ -372,36 +331,7 @@ function M.tick_late_join(self, now)
     if not self.b01 or self.state ~= "active" or self.lock == nil then
         return 0
     end
-    local cap = M.participant_cap(self)
-    local keep = {}
-    local promoted = 0
-    for i = 1, #self.late_order do
-        local entity = self.late_order[i]
-        local since = entity ~= nil and self.late_pending[entity] or nil
-        if since ~= nil then
-            local ok = M.valid_participant(self, entity)
-            if not ok then
-                self.late_pending[entity] = nil
-            elseif (tonumber(self.lock.n) or 0) >= cap then
-                -- At the cap the target stays eligible for damage but the lock
-                -- must not grow; drop the pending entry instead of idling it.
-                self.late_pending[entity] = nil
-            elseif now - since >= M.B01_LATE_JOIN_STABLE - M.EPS then
-                self.lock.n = math.max(0, math.floor(tonumber(self.lock.n) or 0)) + 1
-                M.restore_participant(self, entity)
-                M.mark_counted(self, entity)
-                if self.n_participants < self.lock.n then
-                    self.n_participants = self.lock.n
-                end
-                self.late_pending[entity] = nil
-                promoted = promoted + 1
-            else
-                table.insert(keep, entity)
-            end
-        end
-    end
-    self.late_order = keep
-    return promoted
+    return roster.promote(self, M.participant_cap(self), now, M.B01_LATE_JOIN_STABLE - M.EPS, M.valid_participant)
 end
 
 --- Refresh ongoing combat activity without adding a participant. Keeps a
@@ -466,32 +396,8 @@ function M.confirm(self, now)
             growth = math.max(0, math.min(1, g))
         end
     end
-    -- B01: a candidate admitted during the opening window is re-checked at lock
-    -- time against its CURRENT body. Walking out, dying or becoming a ghost
-    -- after the event was received must not enter the base tier. Their counted
-    -- identity is released too, so a genuine return is a normal late join.
     if self.b01 then
-        local keep = {}
-        for i = 1, #self.order do
-            local ent = self.order[i]
-            if self.participants[ent] then
-                local ok = M.valid_participant(self, ent)
-                if ok then
-                    keep[#keep + 1] = ent
-                else
-                    self.participants[ent] = nil
-                    self.targets[ent] = nil
-                    local id = participant_identity(ent)
-                    if id ~= nil and self.counted_ids ~= nil then
-                        self.counted_ids[id] = nil
-                    end
-                    if self.n_participants > 0 then
-                        self.n_participants = self.n_participants - 1
-                    end
-                end
-            end
-        end
-        self.order = keep
+        roster.prune(self, M.valid_participant)
     end
     self.lock = { day = day, stage = stage, n = self.n_participants, growth = growth, ts = now }
     self.state = "active"
@@ -625,6 +531,23 @@ function M.quiet_remaining(self, now)
     return left
 end
 
+local function saved_counted_ids(self)
+    if self.legacy_identity_lock or self.counted_ids == nil then
+        return nil
+    end
+    local list = {}
+    for id in pairs(self.counted_ids) do
+        if roster.serializable_identity(id) then
+            list[#list + 1] = id
+        end
+    end
+    if #list == 0 then
+        return nil
+    end
+    table.sort(list)
+    return list
+end
+
 --- Persist only durable encounter facts. In-flight casts/zones/shields/support
 -- leases are NOT saved; on load the encounter returns to a safe combat-ready
 -- state (they are cancelled, never replayed).
@@ -641,21 +564,6 @@ function M.serialize(self)
             ts = self.lock.ts,
         }
     end
-    -- Only stable, serializable identities (userid / GUID) are persisted; a bare
-    -- instance token is process-local bookkeeping and never enters a save.
-    local counted = nil
-    if self.counted_ids ~= nil then
-        local list = {}
-        for id in pairs(self.counted_ids) do
-            if serializable_identity(id) then
-                list[#list + 1] = id
-            end
-        end
-        if #list > 0 then
-            table.sort(list)
-            counted = list
-        end
-    end
     return {
         version = C.SAVE_VERSION,
         state = self.state == "ended" and "idle" or self.state,
@@ -664,12 +572,45 @@ function M.serialize(self)
         -- never lowered by a load. Both are written so a future inspection can
         -- distinguish a confirmed count from the current live set.
         n_participants = self.n_participants,
-        counted_ids = counted,
+        counted_ids = saved_counted_ids(self),
         quiet_remaining = M.quiet_remaining(self, now),
         chain_len = self.chain_len,
         last_skill_id = self.last_skill_id,
         cast_count = self.cast_count,
     }
+end
+
+local function load_lock(lock)
+    if type(lock) ~= "table" then
+        return nil
+    end
+    return {
+        day = tonumber(lock.day) or 1,
+        stage = tonumber(lock.stage) or 1,
+        n = math.max(0, math.floor(tonumber(lock.n) or 0)),
+        growth = tonumber(lock.growth) or 0,
+        ts = tonumber(lock.ts),
+    }
+end
+
+local function restore_counted_ids(self, ids)
+    self.counted_ids = {}
+    local count = 0
+    if type(ids) == "table" then
+        for _, id in ipairs(ids) do
+            if roster.serializable_identity(id) and not self.counted_ids[id] then
+                self.counted_ids[id] = true
+                count = count + 1
+            end
+        end
+    end
+    self.legacy_identity_lock = self.b01 and self.lock ~= nil and count < self.lock.n
+end
+
+local function restore_quiet_window(self, remaining)
+    local left = math.max(0, math.min(tonumber(remaining) or 0, M.QUIET_EXIT))
+    self.resume_pending = self.lock ~= nil and left > 0
+    self.resume_until = self.resume_pending and self.last_participant_time + left or 0
 end
 
 function M.deserialize(self, data)
@@ -682,36 +623,14 @@ function M.deserialize(self, data)
     if data.content_version ~= nil then
         return false, "content-version"
     end
-    local lock = data.lock
-    if type(lock) == "table" then
-        local n = tonumber(lock.n) or 0
-        self.lock = {
-            day = tonumber(lock.day) or 1,
-            stage = tonumber(lock.stage) or 1,
-            n = math.max(0, math.floor(n)),
-            growth = tonumber(lock.growth) or 0,
-            ts = tonumber(lock.ts),
-        }
-    else
-        self.lock = nil
-    end
+    self.lock = load_lock(data.lock)
     self.chain_len = math.max(0, math.floor(tonumber(data.chain_len) or 0))
     self.last_skill_id = data.last_skill_id
     self.cast_count = tonumber(data.cast_count) or 0
     self.participants = {}
     self.targets = {}
     self.order = {}
-    -- Counted identities are durable fight state; a save without the field (or
-    -- with an un-serializable row) simply restores an empty set.
-    self.counted_ids = {}
-    if type(data.counted_ids) == "table" then
-        for i = 1, #data.counted_ids do
-            local id = data.counted_ids[i]
-            if serializable_identity(id) then
-                self.counted_ids[id] = true
-            end
-        end
-    end
+    restore_counted_ids(self, data.counted_ids)
     self.late_pending = {}
     self.late_order = {}
     self.state = "idle"
@@ -720,21 +639,7 @@ function M.deserialize(self, data)
     self.n_participants = self.lock ~= nil and self.lock.n
         or math.max(0, math.floor(tonumber(data.n_participants) or 0))
     self.last_participant_time = self.now()
-    -- Resume window is rebuilt from THIS clock; a save made 10s into the quiet
-    -- window has 20s left, independent of the old process' GetTime origin.
-    local left = tonumber(data.quiet_remaining) or 0
-    if left < 0 then
-        left = 0
-    elseif left > M.QUIET_EXIT then
-        left = M.QUIET_EXIT
-    end
-    if self.lock ~= nil and left > 0 then
-        self.resume_pending = true
-        self.resume_until = self.last_participant_time + left
-    else
-        self.resume_pending = false
-        self.resume_until = 0
-    end
+    restore_quiet_window(self, data.quiet_remaining)
     return true
 end
 
