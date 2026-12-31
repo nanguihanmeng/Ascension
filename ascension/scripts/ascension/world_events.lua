@@ -30,6 +30,7 @@
 
 local C = require("ascension.constants")
 local catalog = require("ascension.catalog")
+local wave_plan = require("ascension.world_event_wave_plan")
 
 local M = {}
 
@@ -121,18 +122,6 @@ M.SPAWN_ADAPTERS = {
     },
 }
 
-local function make_entry(prefab, mode, label)
-    return { prefab = prefab, mode = mode, label = label or prefab }
-end
-
-local function cycle_count(list, count)
-    local out = {}
-    for i = 1, count do
-        out[i] = make_entry(list[((i - 1) % #list) + 1])
-    end
-    return out
-end
-
 --- Finite spawn plan: an array of waves, each an array of DESCRIPTOR entries.
 -- entry = { prefab = <official spawnable prefab>, mode = <adapter name|nil>,
 --           label = <display name> }
@@ -140,15 +129,9 @@ end
 -- `werebeast` mode; it keeps the safe total of 3.
 function M.wave_plan(event_type)
     if event_type == M.EVENT_FULLMOON then
-        local function were()
-            return make_entry(M.PIGMAN_PREFAB, M.SPAWN_MODE_WEREBEAST, "werepig")
-        end
-        return { { were(), were() }, { were() } }
+        return wave_plan.fullmoon(M.PIGMAN_PREFAB, M.SPAWN_MODE_WEREBEAST)
     end
-    return {
-        cycle_count(M.INVASION_PREFABS, 4),
-        cycle_count(M.INVASION_PREFABS, 4),
-    }
+    return wave_plan.invasion(M.INVASION_PREFABS)
 end
 
 --- Flat list of the official spawn prefabs a plan will request, in order.
