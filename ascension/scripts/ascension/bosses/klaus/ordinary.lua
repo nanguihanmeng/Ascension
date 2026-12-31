@@ -1,5 +1,6 @@
 -- Ordinary graph. Capabilities are actual deer casts and actual breakable locks.
 local G = rawget(_G, "GLOBAL") or _G
+local deer_cast_adapter = require("ascension.bosses.klaus.deer_cast_adapter")
 local M = {}
 local function valid(e)
     return e and e:IsValid()
@@ -10,11 +11,6 @@ end
 local function pos(e)
     local x, _, z = e.Transform:GetWorldPosition()
     return x, z
-end
-local function magic(e)
-    return valid(e)
-        and e.sg
-        and (e.sg.currentstate.name:sub(1, 6) == "magic_" or e.sg.currentstate.name:sub(1, 13) == "asc_kl_magic_")
 end
 local function pointline(x, z, l)
     local dx, dz = l.bx - l.ax, l.bz - l.az
@@ -353,9 +349,7 @@ function M.attach(c)
         end
         self.branch_cancelled = true
         self.fire_done = true
-        if self.lease then
-            self.lease.revoked = true
-        end
+        deer_cast_adapter.revoke(self.lease)
         self:Trace("branch-cancel", {
             reason = reason,
             cancelled_pending = math.max(0, (self.planned_fronts or 57) - (self.emitted or 0)),
@@ -499,10 +493,7 @@ function M.attach(c)
         local line = self.command_line or self.line
         local aim = l.kind == "M2" and self.locked_origin or { x = line.bx, z = line.bz }
         l.deer:ForceFacePoint(aim.x, 0, aim.z)
-        l.deer._asc_kl_lease = l
-        l.sent = true
-        l.response_deadline = G.GetTime() + 2
-        l.deer:PushEvent("deercast")
+        deer_cast_adapter.send(l, G.GetTime())
         self:Trace(
             "deer-command-received",
             { deer = l.deer.GUID, state = l.deer.sg.currentstate.name, skill = l.kind or "M2" }
@@ -949,7 +940,7 @@ function M.attach(c)
         if l and l.sent and not l.started and not self.branch_cancelled and G.GetTime() > l.response_deadline then
             self:CancelBranch("native-deer-response-deadline")
         end
-        if not self.fire_done or self:CountAttacks() > 0 or magic(self.deer) then
+        if not self.fire_done or self:CountAttacks() > 0 or deer_cast_adapter.is_casting(self.deer) then
             return
         end
         self.inst.SoundEmitter:KillSound("asc_kl_ice")

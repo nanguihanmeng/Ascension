@@ -1,4 +1,5 @@
 local G = rawget(_G, "GLOBAL") or _G
+local deer_cast_adapter = require("ascension.bosses.klaus.deer_cast_adapter")
 local M = {}
 
 local function alive(entity)
@@ -428,9 +429,7 @@ function M.attach(controller)
         end
         self:ReleaseTasks()
         self.recovering, self.phase, self.end_reason = true, "recovery", reason
-        if self.lease then
-            self.lease.revoked = true
-        end
+        deer_cast_adapter.revoke(self.lease)
         self:CleanObjects()
         self.inst.SoundEmitter:KillSound("asc_kl_fire")
         self.inst.SoundEmitter:KillSound("asc_kl_ice")
