@@ -29,6 +29,8 @@
 
 local events = require("ascension.world_events")
 local persistence = require("ascension.engine.world_event_persistence")
+local recovery = require("ascension.engine.world_event_recovery")
+local settlement = require("ascension.engine.world_event_settlement")
 local localization = require("ascension.localization")
 local RateBudget = require("ascension.engine.rate_budget")
 
@@ -359,9 +361,9 @@ function M.new(opts)
     self.prepared = nil
     self.token_highwater = 0
     self.protocol_next = nil
-    self.pending_done = nil
     self.last_finished = nil
-    self.cancel_on_resume = false
+    self.recovery = {}
+    self.settled = {}
 
     self.coordinator = events.new_coordinator({
         invasion_enabled = (self.config and self.config.invasions) == true,
@@ -726,7 +728,7 @@ function Runtime:peer_ok(shardid)
             return res == true
         end
     end
-    if self.net ~= nil then
+    if self.net ~= nil and type(self.net.peer_available) == "function" then
         local res = self.net:peer_available(shardid)
         if res ~= nil then
             return res == true
@@ -794,11 +796,51 @@ function Runtime:route(action)
     )
 end
 
---- Execute a validated action locally. When `remote` is true the acceptance is
--- reported back to the canonical master with an ack packet.
+local function already_running(executor, id)
+    local phase = executor.state
+    return id == executor.event_id and (phase == "warning" or phase == "active")
+end
+
+local function remember_prepared(self, action)
+    if tostring(action.shard) ~= self.shard_id then
+        return false, "wrong-shard"
+    end
+    local seq = tonumber(action.event_id:match("^asc%-evt%-%d+%-(%d+)$"))
+    if seq == nil then
+        return false, "malformed-token"
+    end
+    if already_running(self.executor, action.event_id) then
+        return true
+    end
+    if self.prepared ~= nil and self.prepared.event_id == action.event_id then
+        return true
+    end
+    if seq <= self.token_highwater then
+        return false, "replay"
+    end
+    if self.executor.state ~= "idle" or self.pending_done ~= nil then
+        return false, "busy"
+    end
+    self.token_highwater = seq
+    self.prepared = action
+    recovery.begin_cave(self, action.event_id, self.now())
+    return true
+end
+
+local function prepare_remote(self, action)
+    local available, reason = recovery.update_cave(self, self.now(), M.PROTOCOL_VERSION)
+    if not available then
+        return false, reason
+    end
+    local ok, why = remember_prepared(self, action)
+    if ok and self.net ~= nil then
+        self.net:broadcast(self.master_id, "ack", M.PROTOCOL_VERSION, action.event_id, 1, "accept")
+    end
+    return ok, why
+end
+
+--- A remote prepare reserves a token; only an authorized commit starts execution.
 function Runtime:local_prepare(action, remote)
-    -- A shard whose canonical state is still UNKNOWN must not start a wave; the
-    -- master retries once a real summary (or a fresh heartbeat) lands.
     if not self.is_master and not self.handshake.known then
         if remote and self.net ~= nil then
             self.net:broadcast(self.master_id, "ack", M.PROTOCOL_VERSION, action.event_id or "", 0, "unknown-state")
@@ -813,52 +855,14 @@ function Runtime:local_prepare(action, remote)
         end
         return false, why
     end
-    -- A remote prepare reserves a token ONLY. Warning and waves begin after
-    -- a matching canonical commit; an orphaned/late prepare is harmless.
     if remote then
-        if tostring(action.shard) ~= self.shard_id then
-            return false, "wrong-shard"
-        end
-        local seq = tonumber(action.event_id:match("^asc%-evt%-%d+%-(%d+)$"))
-        if seq == nil then
-            return false, "malformed-token"
-        end
-        local same = self.prepared and self.prepared.event_id == action.event_id
-        local running = self.executor.event_id == action.event_id and self.executor.state ~= "idle"
-        if not same and not running then
-            if seq <= self.token_highwater then
-                return false, "replay"
-            end
-            if self.executor.state ~= "idle" or self.pending_done ~= nil then
-                return false, "busy"
-            end
-            self.token_highwater = seq
-            self.prepared = action
-        end
-        if self.net ~= nil then
-            self.net:broadcast(self.master_id, "ack", M.PROTOCOL_VERSION, action.event_id, 1, "accept")
-        end
+        return prepare_remote(self, action)
+    end
+    local started, start_error = self.executor:start(action)
+    if started or start_error == "duplicate" then
         return true
     end
-    local started, why = self.executor:start(action)
-    if started then
-        if remote and self.net ~= nil then
-            self.net:broadcast(self.master_id, "ack", M.PROTOCOL_VERSION, action.event_id, 1, "accept")
-        end
-        return true
-    end
-    if why == "duplicate" then
-        -- Idempotent re-delivery of an action this shard already accepted: ack
-        -- positive again instead of bouncing the master into a retry storm.
-        if remote and self.net ~= nil then
-            self.net:broadcast(self.master_id, "ack", M.PROTOCOL_VERSION, action.event_id, 1, "accept")
-        end
-        return true
-    end
-    if remote and self.net ~= nil then
-        self.net:broadcast(self.master_id, "ack", M.PROTOCOL_VERSION, action.event_id, 0, why or "busy")
-    end
-    return false, why or "busy"
+    return false, start_error or "busy"
 end
 
 --- Packet dispatcher (called by the net adapter).
@@ -945,7 +949,11 @@ function Runtime:send_commit()
     if tostring(c.shard) == self.shard_id then
         return true
     end
-    self.protocol_next = self.now() + 5
+    local now = self.now()
+    if not recovery.can_commit(self, now) then
+        return false
+    end
+    self.protocol_next = now + 5
     if self.net == nil or not self:peer_ok(c.shard) then
         return false
     end
@@ -962,10 +970,14 @@ function Runtime:on_commit_packet(shardid, version, event_id)
     if self.is_master then
         return false, "not-secondary"
     end
+    local available, reason = recovery.update_cave(self, self.now(), version)
+    if not available then
+        return false, reason
+    end
     if not self.handshake.known then
         return false, "unknown-state"
     end
-    if event_id == self.executor.event_id and self.executor.state ~= "idle" then
+    if already_running(self.executor, event_id) then
         return true, "duplicate"
     end
     if self.prepared == nil or self.prepared.event_id ~= event_id then
@@ -976,84 +988,24 @@ function Runtime:on_commit_packet(shardid, version, event_id)
     return self.executor:start(action)
 end
 
-local function acknowledge_cleared(self, event_id, reason)
-    if self.net ~= nil and self.net:send_ready() then
-        self.net:broadcast(self.master_id, "done", M.PROTOCOL_VERSION, event_id, reason)
-    end
-end
-
-local function cancel_owned_event(self, event_id, reason)
-    local executor = self.executor
-    local running = executor.event_id == event_id and (executor.state == "warning" or executor.state == "active")
-    local prepared = self.prepared and self.prepared.event_id == event_id
-    if not running and not prepared then
-        acknowledge_cleared(self, event_id, reason)
-        return true
-    end
-    if self.pending_done ~= nil then
-        return false, "settlement-pending"
-    end
-    if running then
-        self.executor:cancel(reason)
-    end
-    if prepared then
-        self.prepared = nil
-    end
-    self.pending_done = { id = event_id, reason = reason }
-    self.protocol_next = nil
-    self:reconcile_finish()
-    return true
-end
-
 function Runtime:on_cancel_packet(shardid, version, event_id, reason)
-    if tostring(shardid) ~= self.master_id then
+    if self.is_master or tostring(shardid) ~= self.master_id then
         return false, "not-canonical"
     end
     if version ~= M.PROTOCOL_VERSION then
         return false, "version"
     end
-    if type(event_id) ~= "string" or event_id == "" then
-        return false, "no-id"
-    end
-    local seq = tonumber(event_id:match("^asc%-evt%-%d+%-(%d+)$"))
-    if seq == nil then
-        return false, "malformed-token"
-    end
-    self.token_highwater = math.max(self.token_highwater, seq)
-    if self.pending_done ~= nil and self.pending_done.id == event_id then
-        self:reconcile_finish()
-        return true
-    end
-    return cancel_owned_event(self, event_id, reason or "remote-cancel")
+    return settlement.cancel(self, version, event_id, reason or "remote-cancel")
 end
 
 function Runtime:on_done_packet(shardid, version, event_id, reason)
     if not self.is_master then
         return false, "not-master"
     end
-    local settled = self.last_settled
-        and self.last_settled.id == event_id
-        and self.last_settled.shard == tostring(shardid)
-    if shardid == nil or (tostring(shardid) ~= tostring(self.coordinator.shard) and not settled) then
-        self.stats.refused_packets = self.stats.refused_packets + 1
-        return false, "wrong-shard"
-    end
     if version ~= M.PROTOCOL_VERSION then
         return false, "version"
     end
-    local c = self.coordinator
-    local ok, why = c:finish(event_id, reason or "done")
-    if ok then
-        self.last_settled = { id = event_id, shard = tostring(shardid) }
-        self.cancel_on_resume = false
-    end
-    local duplicate = self.last_settled
-        and self.last_settled.id == event_id
-        and self.last_settled.shard == tostring(shardid)
-    if (ok or duplicate) and self.net ~= nil then
-        self.net:broadcast(shardid, "settled", M.PROTOCOL_VERSION, event_id)
-    end
-    return ok or duplicate, why
+    return settlement.receive_done(self, version, shardid, event_id, reason or "done")
 end
 
 function Runtime:on_settled_packet(shardid, version, event_id)
@@ -1063,17 +1015,7 @@ function Runtime:on_settled_packet(shardid, version, event_id)
     if version ~= M.PROTOCOL_VERSION then
         return false, "version"
     end
-    if self.pending_done == nil or self.pending_done.id ~= event_id then
-        return false, "mismatch"
-    end
-    if self.executor.event_id == event_id then
-        self.executor:reset()
-    end
-    self.pending_done, self.protocol_next = nil, nil
-    if self.prepared and self.prepared.event_id == event_id then
-        self.prepared = nil
-    end
-    return true
+    return settlement.confirm(self, event_id)
 end
 
 --- Encode + send this shard's eligible players to the canonical master. Bounded
@@ -1161,31 +1103,7 @@ end
 --- Release the coordinator slot when the local executor has reached a terminal
 -- state, and (on a cave) tell the master the event is done.
 function Runtime:reconcile_finish()
-    local ex = self.executor
-    if ex.state == "done" or ex.state == "cancelled" then
-        if ex.event_id ~= nil then
-            self.last_finished = { id = ex.event_id, reason = ex.end_reason or "done" }
-            self.pending_done = self.pending_done or self.last_finished
-            self.opt_in = {}
-            self.warned = {}
-        end
-    end
-    local done = self.pending_done
-    if done == nil then
-        return
-    end
-    if self.is_master then
-        self.coordinator:finish(done.id, done.reason)
-        ex:reset()
-        self.pending_done = nil
-    elseif
-        self.net ~= nil
-        and self.net:send_ready()
-        and (self.protocol_next == nil or self.now() >= self.protocol_next)
-    then
-        self.protocol_next = self.now() + 5
-        self.net:broadcast(self.master_id, "done", M.PROTOCOL_VERSION, done.id, done.reason)
-    end
+    settlement.reconcile(self, M.PROTOCOL_VERSION)
 end
 
 --------------------------------------------------------------------------
@@ -1279,25 +1197,11 @@ function Runtime:tick(now, ctx)
         end
     end
 
-    -- A cave advertises its eligible players to the master on a bounded cadence.
-    if not self.is_master then
+    if self.is_master then
+        recovery.tick(self, now, M.PROTOCOL_VERSION)
+    else
+        recovery.update_cave(self, now, M.PROTOCOL_VERSION)
         self:send_heartbeat(now)
-    end
-
-    if self.is_master and self.cancel_on_resume and self.coordinator.event_id ~= nil then
-        local c = self.coordinator
-        if tostring(c.shard) == self.shard_id then
-            self.executor:cancel("restart-cancel")
-            c:finish(c.event_id, "restart-cancel")
-            self.cancel_on_resume = false
-        elseif self.protocol_next == nil or now >= self.protocol_next then
-            self.protocol_next = now + 5
-            if self.net and self:peer_ok(c.shard) then
-                self.net:broadcast(c.shard, "cancel", M.PROTOCOL_VERSION, c.event_id, "restart-cancel")
-            end
-        end
-    elseif self.is_master and (self.protocol_next == nil or now >= self.protocol_next) then
-        self:send_commit()
     end
     self.coordinator:update(now, self:coordinator_ctx(ctx, now))
     self.executor:update(now, self:executor_ctx(ctx))
@@ -1319,14 +1223,15 @@ function Runtime:deserialize(data)
         return false, reason
     end
     self.token_highwater = saved.token_highwater
-    self.last_settled = saved.last_settled
+    self.settled = saved.settled
     self.pending_done = saved.pending_done
+    self.settlement_next = nil
     self.prepared = nil
     self.protocol_next = nil
     if saved.interrupted ~= nil then
         self.executor:cancel("restart-cancel")
     end
-    self.cancel_on_resume = self.is_master and self.coordinator.event_id ~= nil
+    recovery.restore(self, saved.cancel)
     if self.is_master then
         self.handshake.known = true
     else

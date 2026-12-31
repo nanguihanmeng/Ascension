@@ -456,9 +456,7 @@ end
 function AscensionWorld:BuildEngineAdapter()
     local self_ = self
     return {
-        now = function()
-            return self_:Now()
-        end,
+        recovery_now = engine_global("GetTimeRealSeconds"),
         get_players = function()
             return self_:SnapshotPlayers()
         end,
