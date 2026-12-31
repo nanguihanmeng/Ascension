@@ -2,6 +2,7 @@ local origin = require("ascension.bosses.shadow_chess.origin")
 local geo = require("ascension.bosses.shadow_chess.geometry")
 local fx = require("ascension.bosses.shadow_chess.reign_fx")
 local encounter = require("ascension.bosses.shadow_chess.encounter")
+local member_attributes = require("ascension.bosses.shadow_chess.reign_member_attributes")
 local M = {}
 local ROLES = { "rook", "knight", "bishop" }
 local SAVE_KEY = "asc_shadow_chess_reign_v1"
@@ -108,19 +109,6 @@ local function refresh(state)
     for _, inst in ipairs(live(state)) do
         protect(inst, M.Protected(inst))
     end
-end
-
-local function base(inst)
-    local combat = inst.components.combat
-    return {
-        scale = inst.Transform:GetScale(),
-        radius = inst:GetPhysicsRadius(0),
-        damage = combat.defaultdamage,
-        attackrange = combat.attackrange,
-        hitrange = combat.hitrange,
-        period = combat.min_attack_period,
-        walkspeed = inst.components.locomotor.walkspeed,
-    }
 end
 
 local function stats(state, count)
@@ -275,7 +263,8 @@ finish = function(state, reason)
     state.tasks = {}
     state.group.phase = "reign-spent"
     trace(state, "reign-end", { reason = reason })
-    encounter.End(state.group, reason == "defeated" and "victory" or "cancelled", reason)
+    local cancelled = reason ~= "defeated"
+    encounter.End(state.group, cancelled and "cancelled" or "victory", reason)
     fx.End(state.group, state, reason)
     for _, role in ipairs(ROLES) do
         local inst = state.group.members[role]
@@ -283,16 +272,16 @@ finish = function(state, reason)
             local health = inst.components.health
             protect(inst, false)
             health.externalabsorbmodifiers:RemoveModifier(inst, ABSORB_KEY)
-            local b = state.base[role]
-            if b ~= nil and origin.Alive(inst) then
-                inst.Transform:SetScale(b.scale, b.scale, b.scale)
-                inst.components.combat:SetDefaultDamage(b.damage)
-                inst.components.combat:SetRange(b.attackrange, b.hitrange)
-                inst.components.combat:SetAttackPeriod(b.period)
-                inst.Physics:SetCapsule(b.radius, 1)
-                inst.components.locomotor.walkspeed = b.walkspeed
+            if origin.Alive(inst) then
+                member_attributes.restore(
+                    inst,
+                    state.base[role],
+                    cancelled and role == state.summoner,
+                    state.H,
+                    state.share
+                )
             end
-            if reason ~= "defeated" and state.recalled[role] and origin.Alive(inst) then
+            if cancelled and state.recalled[role] and origin.Alive(inst) then
                 inst:Remove()
             end
         end
@@ -386,7 +375,7 @@ local function recall(state, role)
     if inst.level ~= 3 or inst:WantsToLevelUp() then
         return finish(state, "recall-level-failed")
     end
-    state.base[role] = base(inst)
+    state.base[role] = member_attributes.capture(inst)
     inst.components.health:SetMaxHealth(state.share)
     local target = state.host.components.combat.target
     if origin.Alive(target) then
@@ -482,7 +471,7 @@ local function begin(inst, group, role)
         members = group.members,
         token = 1,
         turn = 0,
-        base = { [role] = base(inst) },
+        base = { [role] = member_attributes.capture(inst) },
         tasks = {},
         recalled = {},
         dead = {},
@@ -535,7 +524,7 @@ local function begin(inst, group, role)
         if #live(state) ~= 3 then
             return finish(state, "incomplete-recall")
         end
-        inst.components.health:SetMaxHealth(state.share)
+        state.base[role].allocated_health = member_attributes.allocate(inst.components.health, state.share)
         encounter.OpenReign(group, state)
         state.phase = "assembly"
         refresh(state)
@@ -724,7 +713,7 @@ local function restore(inst, map)
     group.reign = state
     for role, member in pairs(members) do
         member._asc_chess_group = group
-        state.base[role] = base(member)
+        state.base[role] = member_attributes.capture(member, member.components.health)
         local current = member.components.health.currenthealth
         member.components.health:SetMaxHealth(state.share)
         member.components.health:SetCurrentHealth(math.min(current, state.share))
