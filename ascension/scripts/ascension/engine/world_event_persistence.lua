@@ -3,9 +3,15 @@
 -- Context: server
 -- Exports: restore, snapshot
 
+local settlement = require("ascension.engine.world_event_settlement")
+
 local M = {}
 
 function M.snapshot(runtime, version)
+    local cancel = runtime.recovery.cancel
+    if cancel ~= nil and cancel.id ~= runtime.coordinator.event_id then
+        cancel = nil
+    end
     return {
         version = version,
         enabled = runtime.enabled,
@@ -14,7 +20,9 @@ function M.snapshot(runtime, version)
         executor = runtime.executor:serialize(),
         token_highwater = runtime.token_highwater,
         pending_done = runtime.pending_done,
-        last_settled = runtime.last_settled,
+        last_settled = runtime.settled[#runtime.settled],
+        settled = runtime.settled,
+        recovery_cancel = cancel,
         prepared_id = runtime.prepared and runtime.prepared.event_id or nil,
     }
 end
@@ -81,7 +89,8 @@ function M.restore(data, version, coordinator, executor)
     end
     return {
         pending_done = pending,
-        last_settled = data.last_settled,
+        settled = settlement.restore(data.settled, data.last_settled),
+        cancel = data.recovery_cancel,
         token_highwater = highwater(data, executor, pending),
         interrupted = interrupted,
     }
