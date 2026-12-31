@@ -79,6 +79,10 @@ local function optional_environment(api)
             return result
         end
     end
+    -- A restricted mod environment can still expose the three native Shard RPC functions.
+    if type(api.setmetatable) ~= "function" then
+        return environment
+    end
     return api.setmetatable(environment, {
         __index = function(_, key)
             return api.engine_global(key)
