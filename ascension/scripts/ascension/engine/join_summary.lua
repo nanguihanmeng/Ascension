@@ -2,12 +2,11 @@
 -- Responsibility: Deliver the confirmed world summary once after a joining player's HUD activation.
 -- Context: server
 -- Exports: attach
--- Owns: per-player registration, native readiness listener, and bounded summary retry.
+-- Owns: _asc_join_summary_attached for the player entity lifetime, readiness listener, and retry task.
 
 local M = {}
 local READY_EVENT = "ms_skilltreeinitialized"
 local MAX_RETRIES = 30
-local attached = setmetatable({}, { __mode = "k" })
 
 local function try_send(inst, world_component)
     local world = world_component()
@@ -61,13 +60,13 @@ end
 function M.attach(inst, world_component, log)
     if
         inst == nil
-        or attached[inst]
+        or inst._asc_join_summary_attached
         or type(inst.ListenForEvent) ~= "function"
         or type(inst.DoTaskInTime) ~= "function"
     then
         return
     end
-    attached[inst] = true
+    inst._asc_join_summary_attached = true
     local state = { world_component = world_component, log = log, retries = 0 }
     state.on_remove = function(player)
         complete(player, state)
