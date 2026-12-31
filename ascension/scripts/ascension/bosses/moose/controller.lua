@@ -1,3 +1,5 @@
+local rain_placement = require("ascension.bosses.moose.rain_placement")
+
 local M = {}
 local SOUND = "dontstarve_DLC001/creatures/moose/"
 local M1, M4, RECOVER = "asc_moose_wind", "asc_moose_step", "asc_moose_recover"
@@ -1254,20 +1256,6 @@ M.states = {
     }),
 }
 
-local function rainPoints(x, z, u, v, distance)
-    local points = {}
-    for i = 1, 3 do
-        local along = distance + (i - 2) * 0.7
-        local side = (i - 2) * 1.05
-        local px, pz = x + along * u - side * v, z + along * v + side * u
-        if not ground(px, pz) then
-            return
-        end
-        points[i] = { x = px, z = pz }
-    end
-    return points
-end
-
 local function guardRoute(inst, target, x, z)
     local egg = inst.components.entitytracker:GetEntity("egg")
     if not egg or not egg:IsValid() or not egg.components.herd then
@@ -1311,7 +1299,7 @@ local function guardRoute(inst, target, x, z)
     end
     local last = arc[2]
     local u, v = -last.outZ * turn, last.outX * turn
-    local points = rainPoints(ax, az, u, v, 2.65)
+    local points = rain_placement.plan(ax, az, u, v, 2.65, ground)
     if points then
         return { chick = chosen, cx = cx, cz = cz, arc = arc, points = points, u = u, v = v }
     end
@@ -1402,7 +1390,7 @@ function M.TryStart(inst, target)
                 inst._asc_moose_wind_side = -(inst._asc_moose_wind_side or 1)
             end
         elseif slot == 2 then
-            local points = rainPoints(x, z, u, v, math.max(1.8, math.min(5.3, distance)))
+            local points = rain_placement.plan(x, z, u, v, math.max(1.8, math.min(5.3, distance)), ground)
             if points then
                 r = { u = u, v = v, points = points }
             end
