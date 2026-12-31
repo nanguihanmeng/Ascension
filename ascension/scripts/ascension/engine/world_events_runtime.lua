@@ -633,16 +633,9 @@ function Runtime:announce(info)
     self:call("announce", info.kind, msg, info)
 end
 
---- A per-player join summary (used by the world's JoinSummary). Prefers the
--- player's own talker, then a single-player local notice - never a global spam.
-function Runtime:join_summary(player, stage, day)
-    local lang = self.language
-    local msg = localization.join_summary(lang, stage or 1, day or 1)
-    local said = self:call("talk", player, msg)
-    if said == nil then
-        self:call("announce_local", msg)
-    end
-    return msg
+--- Format the optional event variant; the join summary delivery owns the talker.
+function Runtime:join_summary(_player, stage, day)
+    return localization.join_summary(self.language, stage or 1, day or 1)
 end
 
 --- A newcomer opts in ONLY by attacking one of OUR event units. Registering the

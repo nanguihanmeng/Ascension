@@ -541,22 +541,6 @@ function AscensionWorld:BuildEngineAdapter()
                 self_:AnnounceEvent(msg)
             end
         end,
-        announce_local = function(msg)
-            local net = engine_global("TheNet")
-            if net ~= nil and type(net.Announce) == "function" then
-                pcall(net.Announce, net, msg)
-            else
-                print("[Ascension] " .. tostring(msg))
-            end
-        end,
-        talk = function(player, msg)
-            local talker = player ~= nil and player.components and player.components.talker or nil
-            if talker ~= nil and type(talker.Say) == "function" then
-                pcall(talker.Say, talker, msg)
-                return true
-            end
-            return nil
-        end,
     }
 end
 
@@ -856,12 +840,17 @@ function AscensionWorld:TickCap(day)
     end
 end
 
---- Per-player join summary. Uses the player's own talker when available, and a
--- single local notice otherwise - never a global broadcast spam.
+--- Format the join summary once this shard has confirmed stage and day.
 function AscensionWorld:JoinSummary(player)
+    if self.world == nil or (not self.is_master and (self.handshake_needs_summary or not self:CanStartEvent())) then
+        return nil
+    end
     local opt = self.optional
     local stage = self:GetMechanicsStage()
-    local day = self:GetWorldDay() or 1
+    local day = self.is_master and self:GetWorldDay() or self.world.master_day
+    if day == nil then
+        return nil
+    end
     if opt ~= nil and type(opt.join_summary) == "function" then
         return opt:join_summary(player, stage, day)
     end

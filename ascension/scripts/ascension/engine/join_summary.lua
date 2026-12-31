@@ -1,55 +1,86 @@
 -- Module: ascension.engine.join_summary
--- Responsibility: Deliver a ready world summary privately to a joining player.
+-- Responsibility: Deliver the confirmed world summary once after a joining player's HUD activation.
 -- Context: server
--- Exports: deliver
--- Owns: bounded join-summary retry task through delivery or retry exhaustion.
+-- Exports: attach
+-- Owns: _asc_join_summary_attached for the player entity lifetime, readiness listener, and retry task.
 
 local M = {}
-local MAX_JOIN_TRIES = 30
+local READY_EVENT = "ms_skilltreeinitialized"
+local MAX_RETRIES = 30
 
-local function world_ready(world)
-    return world ~= nil and world.ready == true and type(world.JoinSummary) == "function"
-end
-
-local function deliver_ready(world, inst)
-    local ok, message = pcall(world.JoinSummary, world, inst)
-    if not ok or type(message) ~= "string" or world.optional ~= nil then
-        return
-    end
-    local components = inst.components
-    if components == nil then
-        return
-    end
-    local talker = components.talker
-    if talker == nil or type(talker.Say) ~= "function" then
-        return
-    end
-    pcall(talker.Say, talker, message)
-end
-
-local function retry(inst, world_component, tries)
-    if type(inst.DoTaskInTime) == "function" then
-        inst:DoTaskInTime(1.0, function()
-            M.deliver(inst, world_component, tries + 1)
-        end)
-    end
-end
-
---- Retry once per second while the world is not ready, through the last bound.
-function M.deliver(inst, world_component, tries)
-    if inst == nil then
-        return
-    end
-    tries = tries or 0
-    if tries > MAX_JOIN_TRIES then
-        return
-    end
+local function try_send(inst, world_component)
     local world = world_component()
-    if world_ready(world) then
-        deliver_ready(world, inst)
+    if world == nil or world.ready ~= true then
+        return false, "world-not-ready"
+    end
+    local talker = inst.components and inst.components.talker
+    if talker == nil or type(talker.Say) ~= "function" then
+        return false, "talker-not-ready"
+    end
+    local ok, message = pcall(world.JoinSummary, world, inst)
+    if not ok then
+        return true, "summary-error"
+    end
+    if type(message) ~= "string" then
+        return false, "canonical-summary-not-ready"
+    end
+    if not pcall(talker.Say, talker, message) then
+        return true, "talker-error"
+    end
+    return true
+end
+
+local function complete(inst, state)
+    state.closed = true
+    if state.task ~= nil then
+        state.task:Cancel()
+        state.task = nil
+    end
+    inst:RemoveEventCallback("onremove", state.on_remove)
+    inst:RemoveEventCallback(READY_EVENT, state.on_ready)
+end
+
+local function schedule(inst, state, delay)
+    state.task = inst:DoTaskInTime(delay, function(player)
+        state.task = nil
+        local done, reason = try_send(player, state.world_component)
+        if not done and state.retries < MAX_RETRIES then
+            state.retries = state.retries + 1
+            schedule(player, state, 1)
+            return
+        end
+        complete(player, state)
+        if reason ~= nil and state.log ~= nil then
+            state.log("[Ascension] join summary: " .. reason)
+        end
+    end)
+end
+
+--- Attach during player prefab initialization so the server receives native HUD readiness.
+function M.attach(inst, world_component, log)
+    if
+        inst == nil
+        or inst._asc_join_summary_attached
+        or type(inst.ListenForEvent) ~= "function"
+        or type(inst.DoTaskInTime) ~= "function"
+    then
         return
     end
-    retry(inst, world_component, tries)
+    inst._asc_join_summary_attached = true
+    local state = { world_component = world_component, log = log, retries = 0 }
+    state.on_remove = function(player)
+        complete(player, state)
+    end
+    state.on_ready = function(player)
+        if state.closed or state.activated then
+            return
+        end
+        state.activated = true
+        player:RemoveEventCallback(READY_EVENT, state.on_ready)
+        schedule(player, state, 0)
+    end
+    inst:ListenForEvent(READY_EVENT, state.on_ready)
+    inst:ListenForEvent("onremove", state.on_remove)
 end
 
 return M

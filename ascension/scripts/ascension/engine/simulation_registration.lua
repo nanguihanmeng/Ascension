@@ -104,7 +104,7 @@ local function install_player(runtime, api, config, resolution)
                 component:OnInit()
             end
         end
-        api.modules.join_summary.deliver(inst, api.world_component, 0)
+        api.modules.join_summary.attach(inst, api.world_component, api.print)
     end)
     api.note_registration()
 end
